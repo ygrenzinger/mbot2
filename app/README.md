@@ -64,13 +64,12 @@ at a time**.
 
 ## Frame-encoding note
 
-`SPEC.md` §4.1 shows an example for script `1+1` with length bytes `05 00` and
-checksum `bc`; that is internally inconsistent (`1+1` is 3 bytes). The actual
-reference implementation (`cyberpi_ble.swift`) and this spike produce:
+The reference implementation (`cyberpi_ble.swift`) and this spike encode the
+three-byte script `1+1` as:
 
 ```
 1+1, mode=1, idx=1  ->  f3 fc 09 00 28 01 01 00 03 00 31 2b 31 ba f4
 ```
 
-Use the Swift-compatible bytes above as the ground truth for later unit tests
-(verify with `./cyberpi_ble "1+1"`).
+These bytes are consistent with `SPEC.md` §4.1 and can be used in encoder unit
+tests. Confirm the exchange on your device with `./cyberpi_ble "1+1"`.
