@@ -1,0 +1,948 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>mBot2 BLE Control Spike</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #101418;
+    --panel: #1a2027;
+    --panel2: #222a33;
+    --text: #e6edf3;
+    --muted: #8b98a5;
+    --accent: #3b82f6;
+    --danger: #dc2626;
+    --ok: #22c55e;
+    --warn: #f59e0b;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 12px 12px calc(24px + env(safe-area-inset-bottom));
+  }
+  h1 { font-size: 18px; margin: 4px 0 10px; }
+  .card {
+    background: var(--panel);
+    border-radius: 12px;
+    padding: 12px;
+    margin-bottom: 10px;
+  }
+  .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .grow { flex: 1; }
+  .status { font-size: 13px; color: var(--muted); }
+  .status b { color: var(--text); }
+  .pill {
+    display: inline-block;
+    padding: 2px 9px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    background: var(--panel2);
+    color: var(--muted);
+  }
+  .pill.connected { background: #14532d; color: #86efac; }
+  .pill.scanning { background: #78350f; color: #fcd34d; }
+  button {
+    font: inherit;
+    font-size: 15px;
+    color: var(--text);
+    background: var(--panel2);
+    border: 1px solid #33404d;
+    border-radius: 10px;
+    padding: 10px 14px;
+    min-height: 44px;
+    cursor: pointer;
+    touch-action: manipulation;
+    user-select: none;
+  }
+  button:disabled { opacity: 0.4; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: white; font-weight: 600; }
+  button.danger { background: var(--danger); border-color: var(--danger); color: white; font-weight: 700; }
+  .warn {
+    background: #422006;
+    color: #fde68a;
+    border: 1px solid #78350f;
+    border-radius: 10px;
+    padding: 8px 10px;
+    font-size: 13px;
+    margin-bottom: 10px;
+  }
+  /* D-pad */
+  .dpad-wrap { display: flex; gap: 16px; align-items: center; }
+  .dpad {
+    display: grid;
+    grid-template-columns: repeat(3, 64px);
+    grid-template-rows: repeat(3, 64px);
+    gap: 6px;
+    touch-action: none;
+    user-select: none;
+    flex-shrink: 0;
+  }
+  .dpad button {
+    padding: 0;
+    font-size: 24px;
+    border-radius: 12px;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+  .dpad button.active { background: var(--accent); border-color: var(--accent); color: white; }
+  .dpad .spacer { visibility: hidden; }
+  .stop-col { flex: 1; display: flex; flex-direction: column; gap: 10px; }
+  .stop-btn {
+    flex: 1;
+    min-height: 100px;
+    font-size: 22px;
+    letter-spacing: 1px;
+  }
+  .speed-row { margin-top: 12px; display: flex; align-items: center; gap: 10px; }
+  input[type=range] { flex: 1; accent-color: var(--accent); height: 32px; }
+  input[type=text] {
+    flex: 1;
+    min-width: 0;
+    font: inherit;
+    font-size: 15px;
+    color: var(--text);
+    background: var(--panel2);
+    border: 1px solid #33404d;
+    border-radius: 10px;
+    padding: 9px 10px;
+    min-height: 44px;
+  }
+  select {
+    font: inherit;
+    font-size: 14px;
+    color: var(--text);
+    background: var(--panel2);
+    border: 1px solid #33404d;
+    border-radius: 10px;
+    padding: 8px;
+    min-height: 40px;
+  }
+  .swatch {
+    width: 40px;
+    height: 40px;
+    min-height: 40px;
+    padding: 0;
+    border-radius: 50%;
+    border: 2px solid #33404d;
+  }
+  #log {
+    background: #0a0d10;
+    border: 1px solid #26303a;
+    border-radius: 10px;
+    padding: 8px;
+    margin: 0;
+    height: 220px;
+    overflow-y: auto;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 11px;
+    line-height: 1.45;
+    white-space: pre-wrap;
+    word-break: break-word;
+    color: #c9d5e1;
+  }
+  .log-err { color: #fca5a5; }
+  .log-ok { color: #86efac; }
+  .log-tx { color: #93c5fd; }
+  .log-rx { color: #c4b5fd; }
+  .small { font-size: 12px; color: var(--muted); }
+  label.check { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+</style>
+</head>
+<body>
+<h1>mBot2 BLE Control Spike</h1>
+
+<div class="warn">
+  Safety: lift the robot so its wheels are off the ground before driving.
+  Connects to the first device whose name starts with <code>Makeblock</code>.
+  Close mBlock / phone apps / Mac BLE tools first (only one BLE central at a time).
+</div>
+
+<div class="card">
+  <div class="row">
+    <span id="statusPill" class="pill">disconnected</span>
+    <span id="deviceName" class="status grow"></span>
+    <span id="battery" class="pill">🔋 –</span>
+  </div>
+  <div class="row" style="margin-top:10px">
+    <button id="connectBtn" class="primary grow">Connect</button>
+    <button id="disconnectBtn" class="grow" disabled>Disconnect</button>
+  </div>
+  <div class="row" style="margin-top:10px">
+    <label class="small" for="moduleSel">Drive module:</label>
+    <select id="moduleSel">
+      <option value="cyberpi.mbot2">cyberpi.mbot2</option>
+      <option value="mbot2">import mbot2</option>
+    </select>
+    <label class="check"><input type="checkbox" id="verboseChk"> verbose hex</label>
+  </div>
+</div>
+
+<div class="card">
+  <div class="dpad-wrap">
+    <div class="dpad" id="dpad">
+      <span class="spacer"></span>
+      <button data-dir="up" aria-label="Forward">▲</button>
+      <span class="spacer"></span>
+      <button data-dir="left" aria-label="Left">◀</button>
+      <span class="spacer"></span>
+      <button data-dir="right" aria-label="Right">▶</button>
+      <span class="spacer"></span>
+      <button data-dir="down" aria-label="Backward">▼</button>
+      <span class="spacer"></span>
+    </div>
+    <div class="stop-col">
+      <button id="stopBtn" class="danger stop-btn" disabled>STOP</button>
+      <div class="speed-row">
+        <span class="small">Speed</span>
+        <input id="speedSlider" type="range" min="10" max="80" step="5" value="40">
+        <span id="speedVal" class="small" style="min-width:48px;text-align:right">40 RPM</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="row">
+    <button class="swatch" data-led="255,0,0" style="background:#ff0000" aria-label="Red LED"></button>
+    <button class="swatch" data-led="0,255,0" style="background:#00ff00" aria-label="Green LED"></button>
+    <button class="swatch" data-led="0,0,255" style="background:#0000ff" aria-label="Blue LED"></button>
+    <button class="swatch" data-led="255,255,255" style="background:#ffffff" aria-label="White LED"></button>
+    <button id="ledOffBtn">LED off</button>
+    <button id="beepBtn">Beep</button>
+  </div>
+  <div class="row" style="margin-top:8px">
+    <input id="textInput" type="text" placeholder="Text for CyberPi screen" maxlength="60">
+    <button id="textBtn">Send</button>
+  </div>
+</div>
+
+<div class="card">
+  <div class="row">
+    <button id="batteryBtn">Read battery</button>
+    <button id="pingBtn">Ping x10</button>
+    <button id="selftestBtn">Self-test</button>
+    <button id="clearLogBtn">Clear log</button>
+    <button id="downloadLogBtn">Save log</button>
+  </div>
+  <div class="row" style="margin-top:8px">
+    <span id="batteryText" class="small">Battery: –</span>
+    <span id="rateText" class="small"></span>
+  </div>
+</div>
+
+<div class="card">
+  <pre id="log"></pre>
+</div>
+
+<script>
+"use strict";
+
+// ---------------------------------------------------------------------------
+// Protocol constants (see SPEC.md §4)
+// ---------------------------------------------------------------------------
+const SERVICE_UUID = "0000ffe1-0000-1000-8000-00805f9b34fb";
+const NOTIFY_UUID  = "0000ffe2-0000-1000-8000-00805f9b34fb";
+const WRITE_UUID   = "0000ffe3-0000-1000-8000-00805f9b34fb";
+const NAME_PREFIX  = "Makeblock";
+const onlineModeFrame = new Uint8Array([0xf3, 0xf6, 0x03, 0x00, 0x0d, 0x00, 0x01, 0x0e, 0xf4]);
+const TICK_MS = 66; // ~15 Hz
+const CHUNK_SIZE = 20; // safe ATT payload on default MTU 23
+
+// ---------------------------------------------------------------------------
+// Frame encoding / parsing (port of cyberpi_ble.swift)
+// ---------------------------------------------------------------------------
+function scriptFrame(script, idx, mode) {
+  const scriptBytes = new TextEncoder().encode(script);
+  const data = new Uint8Array(2 + scriptBytes.length);
+  data[0] = scriptBytes.length & 0xff;
+  data[1] = (scriptBytes.length >> 8) & 0xff;
+  data.set(scriptBytes, 2);
+
+  const datalen = data.length + 4;
+  const hdrCheck = (((datalen >> 8) & 0xff) + (datalen & 0xff) + 0xf3) & 0xff;
+
+  const out = new Uint8Array(datalen + 6);
+  out[0] = 0xf3;
+  out[1] = hdrCheck;
+  out[2] = datalen & 0xff;
+  out[3] = (datalen >> 8) & 0xff;
+  out[4] = 0x28;
+  out[5] = mode & 0xff;
+  out[6] = idx & 0xff;
+  out[7] = (idx >> 8) & 0xff;
+  out.set(data, 8);
+
+  let cksum = 0x28 + (mode & 0xff) + (idx & 0xff) + ((idx >> 8) & 0xff);
+  for (let i = 0; i < data.length; i++) cksum += data[i];
+  out[out.length - 2] = cksum & 0xff;
+  out[out.length - 1] = 0xf4;
+  return out;
+}
+
+function hexBytes(bytes) {
+  return Array.from(bytes, b => b.toString(16).padStart(2, "0")).join(" ");
+}
+
+const textDecoder = new TextDecoder();
+
+class F3Parser {
+  constructor() {
+    this.buf = [];
+    this.receiving = false;
+    this.datalen = 0;
+  }
+
+  feed(data) {
+    const out = [];
+    for (let i = 0; i < data.length; i++) {
+      const r = this._feedByte(data[i]);
+      if (r) out.push(r);
+    }
+    return out;
+  }
+
+  _feedByte(byte) {
+    this.buf.push(byte);
+    if (this.buf.length > 3) {
+      const n = this.buf.length;
+      const b3 = this.buf[n - 4], b2 = this.buf[n - 3];
+      const b1 = this.buf[n - 2], b0 = this.buf[n - 1];
+      if (b3 === 0xf3 && ((b0 + b1 + b3) & 0xff) === b2) {
+        this.buf = [0xf3, b2, b1, b0];
+        this.datalen = b1 + (b0 << 8);
+        this.receiving = true;
+      }
+    }
+    if (this.receiving) {
+      const expected = this.datalen + 6;
+      if (this.buf.length === expected && this.buf[0] === 0xf3) {
+        const frame = this.buf;
+        this.buf = [];
+        this.receiving = false;
+        this.datalen = 0;
+        return this._parse(frame);
+      }
+      if (this.buf.length > 4096) {
+        this.buf = [];
+        this.receiving = false;
+        this.datalen = 0;
+      }
+    } else if (this.buf.length > 64) {
+      this.buf = this.buf.slice(-4);
+    }
+    return null;
+  }
+
+  _parse(frame) {
+    if (frame.length < 8) return null;
+    const type = frame[4];
+    if (type === 0x28) {
+      if (frame.length < 10) return null;
+      const idx = frame[6] | (frame[7] << 8);
+      const data = frame.slice(8, frame.length - 2);
+      if (data.length < 2) return null;
+      const payload = data.slice(2);
+      const raw = textDecoder.decode(new Uint8Array(payload));
+      return { type, idx, payload, raw };
+    }
+    return { type, idx: 0, payload: [], raw: "" };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Logging / UI helpers
+// ---------------------------------------------------------------------------
+const $ = id => document.getElementById(id);
+const logEl = $("log");
+const statusPill = $("statusPill");
+const deviceNameEl = $("deviceName");
+const batteryPill = $("battery");
+const batteryTextEl = $("batteryText");
+const rateTextEl = $("rateText");
+
+function log(msg, cls) {
+  const now = new Date();
+  const ts = now.toTimeString().slice(0, 8) + "." + String(now.getMilliseconds()).padStart(3, "0");
+  const line = document.createElement("div");
+  if (cls) line.className = cls;
+  line.textContent = `[${ts}] ${msg}`;
+  logEl.appendChild(line);
+  logEl.scrollTop = logEl.scrollHeight;
+  (cls === "log-err" ? console.error : console.log)(`[${ts}] ${msg}`);
+}
+
+function setStatus(state, text) {
+  statusPill.textContent = text;
+  statusPill.className = "pill" + (state ? " " + state : "");
+}
+
+function setConnectedUi(connected) {
+  $("connectBtn").disabled = connected;
+  $("disconnectBtn").disabled = !connected;
+  $("stopBtn").disabled = !connected;
+  $("batteryBtn").disabled = !connected;
+  $("pingBtn").disabled = !connected;
+  $("selftestBtn").disabled = !connected;
+  $("beepBtn").disabled = !connected;
+  $("ledOffBtn").disabled = !connected;
+  $("textBtn").disabled = !connected;
+  document.querySelectorAll(".swatch").forEach(b => { b.disabled = !connected; });
+}
+
+function setBattery(value) {
+  if (value === null || value === undefined) {
+    batteryPill.textContent = "🔋 –";
+    batteryTextEl.textContent = "Battery: –";
+    return;
+  }
+  batteryPill.textContent = `🔋 ${value}%`;
+  batteryTextEl.textContent = `Battery: ${value}%`;
+}
+
+// ---------------------------------------------------------------------------
+// Robot client: GATT write queue, mode-1 request/response, mode-0 fire-and-forget
+// ---------------------------------------------------------------------------
+let device = null;
+let gatt = null;
+let writeChar = null;
+let notifyChar = null;
+let parser = new F3Parser();
+let connected = false;
+let nextIdx = 1;
+const pending = new Map(); // idx -> { resolve, reject, timer, script }
+let writeChain = Promise.resolve();
+let txBusy = false;
+let batteryTimer = null;
+
+function nextSeq() {
+  const idx = nextIdx;
+  nextIdx = nextIdx >= 0xffff ? 1 : nextIdx + 1;
+  return idx;
+}
+
+function sleep(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+async function writeChunked(bytes) {
+  if (!writeChar || !gatt || !gatt.connected) throw new Error("not connected");
+  const useNoResp = !!(writeChar.properties && writeChar.properties.writeWithoutResponse);
+  for (let off = 0; off < bytes.length; off += CHUNK_SIZE) {
+    const chunk = bytes.slice(off, off + CHUNK_SIZE);
+    if (useNoResp && typeof writeChar.writeValueWithoutResponse === "function") {
+      await writeChar.writeValueWithoutResponse(chunk);
+    } else {
+      await writeChar.writeValue(chunk);
+    }
+  }
+}
+
+// Serialize all writes so chunks of one frame never interleave with another.
+function enqueueBytes(bytes) {
+  const task = writeChain.then(() => writeChunked(bytes));
+  writeChain = task.catch(err => {
+    if (connected) log("TX error: " + (err && err.message ? err.message : err), "log-err");
+  });
+  return task;
+}
+
+function sendScript(code, mode) {
+  const idx = nextSeq();
+  const frame = scriptFrame(code, idx, mode);
+  if ($("verboseChk").checked) {
+    log(`TX [idx=${idx} mode=${mode}] ${code} (${frame.length}B) ${hexBytes(frame)}`, "log-tx");
+  }
+  enqueueBytes(frame).catch(() => {});
+  return idx;
+}
+
+function query(script, timeoutMs = 2000) {
+  return new Promise((resolve, reject) => {
+    if (!connected) { reject(new Error("not connected")); return; }
+    const idx = nextSeq();
+    const frame = scriptFrame(script, idx, 1);
+    if ($("verboseChk").checked) {
+      log(`TX [idx=${idx} mode=1] ${script} (${frame.length}B) ${hexBytes(frame)}`, "log-tx");
+    }
+    const timer = setTimeout(() => {
+      if (pending.has(idx)) {
+        pending.delete(idx);
+        reject(new Error(`timeout after ${timeoutMs} ms (${script})`));
+      }
+    }, timeoutMs);
+    pending.set(idx, { resolve, reject, timer, script });
+    enqueueBytes(frame).catch(err => {
+      if (pending.has(idx)) {
+        clearTimeout(timer);
+        pending.delete(idx);
+        reject(err);
+      }
+    });
+  });
+}
+
+function parsePayload(raw) {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+async function queryValue(script, timeoutMs = 2000) {
+  const t0 = performance.now();
+  const raw = await query(script, timeoutMs);
+  const dt = performance.now() - t0;
+  const parsed = parsePayload(raw);
+  if (parsed && Object.prototype.hasOwnProperty.call(parsed, "err")) {
+    throw new Error(`${parsed.err} (${script})`);
+  }
+  const value = parsed && Object.prototype.hasOwnProperty.call(parsed, "ret") ? parsed.ret : raw;
+  return { value, raw, ms: dt };
+}
+
+function onNotification(event) {
+  const value = event.target.value;
+  if (!value || value.byteLength === 0) return;
+  const bytes = new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+  if ($("verboseChk").checked) log("RX raw: " + hexBytes(bytes), "log-rx");
+  for (const r of parser.feed(bytes)) {
+    if (r.type === 0x28) {
+      log(`RX idx=${r.idx} ${r.raw}`, "log-rx");
+      const p = pending.get(r.idx);
+      if (p) {
+        clearTimeout(p.timer);
+        pending.delete(r.idx);
+        p.resolve(r.raw);
+      }
+    } else {
+      log(`RX frame type 0x${r.type.toString(16).padStart(2, "0")}`, "log-rx");
+    }
+  }
+}
+
+function rejectAllPending(reason) {
+  for (const [idx, p] of pending) {
+    clearTimeout(p.timer);
+    try { p.reject(new Error(reason)); } catch {}
+  }
+  pending.clear();
+}
+
+// ---------------------------------------------------------------------------
+// Connect / disconnect
+// ---------------------------------------------------------------------------
+async function connect() {
+  if (!navigator.bluetooth) {
+    log("Web Bluetooth not available. Use Chrome on Android over HTTPS or localhost.", "log-err");
+    return;
+  }
+  setStatus("scanning", "scanning…");
+  log(`Requesting device with name prefix '${NAME_PREFIX}' (no service filter on advertisement)…`);
+  try {
+    device = await navigator.bluetooth.requestDevice({
+      filters: [{ namePrefix: NAME_PREFIX }],
+      optionalServices: [SERVICE_UUID]
+    });
+  } catch (err) {
+    setStatus("", "disconnected");
+    log("Device selection cancelled/failed: " + err.message, "log-err");
+    return;
+  }
+
+  deviceNameEl.textContent = device.name || "(unnamed)";
+  device.addEventListener("gattserverdisconnected", onDisconnected);
+  log(`Found ${device.name}, connecting…`);
+
+  try {
+    gatt = await device.gatt.connect();
+    log("Connected, discovering service FFE1…");
+    const service = await gatt.getPrimaryService(SERVICE_UUID);
+    writeChar = await service.getCharacteristic(WRITE_UUID);
+    notifyChar = await service.getCharacteristic(NOTIFY_UUID);
+    log(`writeWithoutResponse=${!!(writeChar.properties && writeChar.properties.writeWithoutResponse)}`);
+
+    parser = new F3Parser();
+    notifyChar.addEventListener("characteristicvaluechanged", onNotification);
+    await notifyChar.startNotifications();
+    log("Notifications enabled on FFE2 (CCCD written)", "log-ok");
+
+    connected = true;
+    setConnectedUi(true);
+    setStatus("connected", "connected");
+    requestWakeLock();
+
+    // Online-mode handshake, wait 500 ms.
+    enqueueBytes(onlineModeFrame).catch(() => {});
+    log("TX online_mode: " + hexBytes(onlineModeFrame), "log-tx");
+    await sleep(500);
+
+    // Safety reset at connect: stop shield encoder motors and DC motors.
+    const mod = $("moduleSel").value;
+    sendScript(modCall(mod, "motor_stop", "'all'"), 0);
+    sendScript(modCall(mod, "EM_stop", "'all'"), 0);
+    log("Sent safety stop (motor_stop + EM_stop) after handshake");
+
+    // Go/no-go gate: battery query through a mode-1 frame.
+    await readBattery();
+    log("Handshake + battery query complete — GO", "log-ok");
+
+    batteryTimer = setInterval(() => {
+      if (connected && !document.hidden) readBattery().catch(() => {});
+    }, 5000);
+  } catch (err) {
+    log("Connect failed: " + (err && err.message ? err.message : err), "log-err");
+    cleanupConnection();
+    try { if (device && device.gatt) device.gatt.disconnect(); } catch {}
+  }
+}
+
+function cleanupConnection() {
+  stopDriving(true);
+  connected = false;
+  rejectAllPending("disconnected");
+  if (batteryTimer) { clearInterval(batteryTimer); batteryTimer = null; }
+  writeChar = null;
+  notifyChar = null;
+  gatt = null;
+  setConnectedUi(false);
+  setStatus("", "disconnected");
+  deviceNameEl.textContent = "";
+  releaseWakeLock();
+}
+
+function onDisconnected() {
+  const was = connected;
+  log(`gattserverdisconnected${was ? " — link lost; robot may keep its last motor command!" : ""}`, "log-err");
+  cleanupConnection();
+}
+
+async function disconnect() {
+  stopDriving(true);
+  cleanupConnection();
+  try {
+    if (device && device.gatt && device.gatt.connected) device.gatt.disconnect();
+  } catch {}
+  log("Disconnected by user");
+}
+
+async function readBattery() {
+  try {
+    const { value, ms } = await queryValue("cyberpi.get_battery()");
+    setBattery(value);
+    log(`Battery: ${value}% (${ms.toFixed(0)} ms RTT)`, "log-ok");
+    return value;
+  } catch (err) {
+    log("Battery read failed: " + err.message, "log-err");
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Wake lock (keep screen on while connected)
+// ---------------------------------------------------------------------------
+let wakeLock = null;
+async function requestWakeLock() {
+  try {
+    if ("wakeLock" in navigator) {
+      wakeLock = await navigator.wakeLock.request("screen");
+      wakeLock.addEventListener("release", () => { wakeLock = null; });
+    }
+  } catch {}
+}
+function releaseWakeLock() {
+  try { if (wakeLock) wakeLock.release(); } catch {}
+  wakeLock = null;
+}
+
+// ---------------------------------------------------------------------------
+// Driving: D-pad -> skid-steer mixing -> ~15 Hz mode-0 frames
+// ---------------------------------------------------------------------------
+const activePointers = new Map(); // pointerId -> direction
+let driveTimer = null;
+let lastStopSent = true;
+let driveStats = { start: 0, sent: 0, lastSent: 0, maxGap: 0 };
+
+function modCall(mod, fn, args) {
+  if (mod === "mbot2") return `import mbot2;mbot2.${fn}(${args})`;
+  return `${mod}.${fn}(${args})`;
+}
+
+function buildDriveScript(leftRpm, rightRpm) {
+  return modCall($("moduleSel").value, "drive_speed", `${leftRpm}, ${rightRpm}`);
+}
+
+function buildStopScript() {
+  return modCall($("moduleSel").value, "EM_stop", "'all'");
+}
+
+function currentDriveVector() {
+  const dirs = new Set(activePointers.values());
+  let x = 0, y = 0;
+  if (dirs.has("left")) x -= 1;
+  if (dirs.has("right")) x += 1;
+  if (dirs.has("up")) y += 1;
+  if (dirs.has("down")) y -= 1;
+  return { x, y };
+}
+
+function calcWheelSpeeds() {
+  const { x, y } = currentDriveVector();
+  const maxRpm = Number($("speedSlider").value);
+  // Skid steer mixing (SPEC §12.3): left = y + x, right = y - x.
+  let left = y + x;
+  let right = y - x;
+  const peak = Math.max(Math.abs(left), Math.abs(right));
+  if (peak > 1) { left /= peak; right /= peak; }
+  const dead = 0.001;
+  if (Math.abs(left) < dead && Math.abs(right) < dead) return { left: 0, right: 0, active: false };
+  return {
+    left: Math.round(left * maxRpm * 10) / 10,
+    right: Math.round(right * maxRpm * 10) / 10,
+    active: true
+  };
+}
+
+function sendDriveTick(force) {
+  if (!connected || txBusy) return; // latest value wins; skip if write busy
+  const { left, right, active } = calcWheelSpeeds();
+  if (!active) {
+    if (!lastStopSent) sendStopNow();
+    return;
+  }
+  const script = buildDriveScript(left, right);
+  const now = performance.now();
+  txBusy = true;
+  sendScript(script, 0);
+  if (driveStats.lastSent) {
+    const gap = now - driveStats.lastSent;
+    if (gap > driveStats.maxGap) driveStats.maxGap = gap;
+  }
+  if (!driveStats.start) driveStats.start = now;
+  driveStats.lastSent = now;
+  driveStats.sent++;
+  lastStopSent = false;
+  // Release busy flag after this frame's queued write settles.
+  writeChain.finally(() => { txBusy = false; }).catch(() => {});
+  if (force && $("verboseChk").checked) log(`drive L=${left} R=${right}`);
+}
+
+function sendStopNow() {
+  if (!connected) return;
+  lastStopSent = true;
+  txBusy = false;
+  log("TX stop: " + buildStopScript(), "log-tx");
+  sendScript(buildStopScript(), 0);
+}
+
+function startDriveLoop() {
+  if (driveTimer) return;
+  driveStats = { start: 0, sent: 0, lastSent: 0, maxGap: 0 };
+  let lastReport = performance.now();
+  driveTimer = setInterval(() => {
+    if (!connected) return;
+    sendDriveTick(false);
+    const now = performance.now();
+    if (now - lastReport >= 1000) {
+      const elapsed = (now - driveStats.start) / 1000;
+      if (driveStats.sent > 0 && elapsed > 0) {
+        const hz = driveStats.sent / elapsed;
+        rateTextEl.textContent = `TX ≈ ${hz.toFixed(1)} Hz, max gap ${driveStats.maxGap.toFixed(0)} ms`;
+      }
+      driveStats = { start: now, sent: 0, lastSent: 0, maxGap: 0 };
+      lastReport = now;
+    }
+  }, TICK_MS);
+}
+
+function stopDriving(silent) {
+  if (driveTimer) { clearInterval(driveTimer); driveTimer = null; }
+  activePointers.clear();
+  document.querySelectorAll(".dpad button").forEach(b => b.classList.remove("active"));
+  if (connected && !lastStopSent) {
+    if (silent) {
+      sendScript(buildStopScript(), 0);
+      lastStopSent = true;
+      txBusy = false;
+    } else {
+      sendStopNow();
+    }
+  }
+  rateTextEl.textContent = "";
+}
+
+function onPointerDown(event) {
+  if (!connected) return;
+  const btn = event.currentTarget;
+  const dir = btn.dataset.dir;
+  event.preventDefault();
+  try { btn.setPointerCapture(event.pointerId); } catch {}
+  activePointers.set(event.pointerId, dir);
+  btn.classList.add("active");
+  startDriveLoop();
+  sendDriveTick(true);
+}
+
+function onPointerUp(event) {
+  const btn = event.currentTarget;
+  if (activePointers.has(event.pointerId)) {
+    activePointers.delete(event.pointerId);
+    btn.classList.remove("active");
+  }
+  if (activePointers.size === 0) {
+    stopDriving(false);
+  }
+}
+
+document.querySelectorAll(".dpad button").forEach(btn => {
+  btn.addEventListener("pointerdown", onPointerDown);
+  btn.addEventListener("pointerup", onPointerUp);
+  btn.addEventListener("pointercancel", onPointerUp);
+  btn.addEventListener("lostpointercapture", onPointerUp);
+  btn.addEventListener("contextmenu", e => e.preventDefault());
+});
+
+// ---------------------------------------------------------------------------
+// Extras: LED, beep, console text
+// ---------------------------------------------------------------------------
+function sendLed(r, g, b) {
+  if (!connected) return;
+  const script = `cyberpi.led.on(${r}, ${g}, ${b}, 'all')`;
+  sendScript(script, 0);
+  log("LED " + script);
+}
+function ledOff() {
+  if (!connected) return;
+  sendScript("cyberpi.led.off('all')", 0);
+  log("LED off");
+}
+function beep() {
+  if (!connected) return;
+  const script = "cyberpi.audio.play('prompt-tone')";
+  sendScript(script, 0);
+  log("Beep: " + script);
+}
+function sendText(text) {
+  if (!connected) return;
+  const quoted = JSON.stringify(text);
+  const script = `cyberpi.console.println(${quoted})`;
+  sendScript(script, 0);
+  log("Screen: " + script);
+}
+
+// ---------------------------------------------------------------------------
+// Diagnostics: ping / self-test
+// ---------------------------------------------------------------------------
+async function ping() {
+  if (!connected) return;
+  const samples = [];
+  log("Ping x10 ('1+1', mode=1)…");
+  try {
+    for (let i = 0; i < 10; i++) {
+      const { value, ms } = await queryValue("1+1", 2000);
+      samples.push(ms);
+      log(`  ping ${i + 1}: ret=${value} ${ms.toFixed(1)} ms`);
+      await sleep(50);
+    }
+    const min = Math.min(...samples), max = Math.max(...samples);
+    const avg = samples.reduce((a, b) => a + b, 0) / samples.length;
+    log(`Ping summary: min ${min.toFixed(1)} ms, avg ${avg.toFixed(1)} ms, max ${max.toFixed(1)} ms`, "log-ok");
+  } catch (err) {
+    log("Ping failed: " + err.message, "log-err");
+  }
+}
+
+async function selfTest() {
+  if (!connected) return;
+  const tests = [
+    ["1+1", "arithmetic"],
+    ["cyberpi.get_firmware_version()", "firmware"],
+    ["cyberpi.get_name()", "name"],
+    ["cyberpi.get_shield()", "shield"],
+    ["cyberpi.get_battery()", "battery"],
+    ["__import__('mbot2').drive_speed is cyberpi.mbot2.drive_speed", "mbot2 module alias"],
+    ["__import__('mbot2').EM_stop is cyberpi.mbot2.EM_stop", "EM_stop alias"],
+    ["'mbot2' in globals()", "mbot2 in live globals"],
+    ["'import_cyberpi' in globals()", "import marker"]
+  ];
+  log("Self-test (mode=1 queries):");
+  for (const [script, label] of tests) {
+    try {
+      const { value, ms } = await queryValue(script, 2000);
+      log(`  [${label}] ${script} -> ${JSON.stringify(value)} (${ms.toFixed(0)} ms)`, "log-ok");
+    } catch (err) {
+      log(`  [${label}] ${script} -> ERROR ${err.message}`, "log-err");
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Wiring / lifecycle
+// ---------------------------------------------------------------------------
+$("connectBtn").addEventListener("click", connect);
+$("disconnectBtn").addEventListener("click", disconnect);
+$("stopBtn").addEventListener("click", () => { stopDriving(false); log("STOP pressed"); });
+$("batteryBtn").addEventListener("click", readBattery);
+$("pingBtn").addEventListener("click", ping);
+$("selftestBtn").addEventListener("click", selfTest);
+$("ledOffBtn").addEventListener("click", ledOff);
+$("beepBtn").addEventListener("click", beep);
+$("textBtn").addEventListener("click", () => {
+  const t = $("textInput").value;
+  if (t) sendText(t);
+});
+document.querySelectorAll(".swatch").forEach(btn => {
+  btn.addEventListener("click", () => {
+    const [r, g, b] = btn.dataset.led.split(",").map(Number);
+    sendLed(r, g, b);
+  });
+});
+$("speedSlider").addEventListener("input", () => {
+  $("speedVal").textContent = $("speedSlider").value + " RPM";
+});
+$("clearLogBtn").addEventListener("click", () => { logEl.textContent = ""; });
+$("downloadLogBtn").addEventListener("click", () => {
+  const blob = new Blob([logEl.innerText], { type: "text/plain" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "mbot2-spike-log.txt";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+
+// Best-effort stop when the page is hidden/closed or BT goes away.
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    if (connected) stopDriving(true);
+  } else if (connected) {
+    requestWakeLock();
+  }
+});
+window.addEventListener("pagehide", () => { if (connected) stopDriving(true); });
+window.addEventListener("beforeunload", () => { if (connected) stopDriving(true); });
+if (navigator.bluetooth && navigator.bluetooth.addEventListener) {
+  navigator.bluetooth.addEventListener("availabilitychanged", e => {
+    log("Bluetooth adapter availability: " + e.value, e.value ? "log-ok" : "log-err");
+    if (!e.value && connected) cleanupConnection();
+  });
+}
+
+log("mBot2 BLE spike ready. Use Chrome on Android (HTTPS or localhost).");
+log("Connect first, verify battery, then test with wheels lifted.");
+setConnectedUi(false);
+setBattery(null);
+
+// Expose internals for quick console debugging on the phone (chrome://inspect).
+window.mbotSpike = { scriptFrame, F3Parser, query, queryValue, sendScript, raw: () => ({ device, gatt, writeChar, notifyChar }) };
+</script>
+</body>
+</html>
