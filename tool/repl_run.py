@@ -2,7 +2,7 @@
 leave the board in raw REPL mode (globals stay alive for later live-mode
 queries). No stdout is captured because the firmware's print() is swallowed.
 
-Port of repl_run.swift to Python + bleak (works on macOS, Linux, Windows).
+Uses bleak, so it works on macOS, Linux and Windows.
 
 Usage: uv run repl_run '<python code>' | uv run repl_run - < file.py
 """

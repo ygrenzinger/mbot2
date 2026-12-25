@@ -1,7 +1,7 @@
 # Conformance tests and open questions
 
 The vectors below can test encoding without hardware. They were calculated from
-the framing rules and checked against the structure in `cyberpi_ble.swift`; this
+the framing rules and checked against the structure in `tool/ble_proto.py`; this
 documentation revision did not perform a fresh robot or browser test. An encoder
 test is not proof of device interoperability.
 

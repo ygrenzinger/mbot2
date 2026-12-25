@@ -1,5 +1,5 @@
 """ble_probe.py — connect to a device matching a name prefix and dump its GATT
-services/characteristics (port of ble_probe.swift).
+services/characteristics.
 
 Usage: uv run ble_probe [namePrefix] [seconds]
 """

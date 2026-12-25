@@ -1,6 +1,5 @@
 """repl_test.py — experiment with CyberPi raw REPL output channels.
 
-Port of repl_test.swift to Python + bleak.
 Usage: uv run repl_test
 """
 

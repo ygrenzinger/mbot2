@@ -34,7 +34,7 @@ at a time**.
   `cyberpi.get_battery()` with a mode-1 frame (go/no-go gate, logged).
 - Chunked writes (20 B chunks, `writeValueWithoutResponse` when available) on a
   serialized queue so frame chunks never interleave.
-- Ports `F3Parser` (byte-stream reassembly, same algorithm as `cyberpi_ble.swift`).
+- Ports `F3Parser` (byte-stream reassembly, same algorithm as `tool/ble_proto.py`).
 - Mode-1 queries time out after 2 s and match responses by `idx`; driving uses
   `mode=0` only at ~15 Hz (`TICK_MS = 66`) with "skip tick if write busy" and
   immediate `EM_stop('all')` on pointer release, STOP button, page hide, and
@@ -64,7 +64,7 @@ at a time**.
 
 ## Frame-encoding note
 
-The reference implementation (`cyberpi_ble.swift`) and this spike encode the
+The reference implementation (`tool/ble_proto.py`) and this spike encode the
 three-byte script `1+1` as:
 
 ```

@@ -3,7 +3,7 @@
 This describes the observed live-mode path for the profiled device, not a
 complete Makeblock protocol or a validated upload implementation. Source and
 additional REPL details: [SPEC §§3–4](../SPEC.md#3-ble-transport) and
-[`cyberpi_ble.swift`](../tool/cyberpi_ble.swift).
+[`tool/ble_proto.py`](../tool/ble_proto.py).
 
 ## Connection
 
@@ -44,7 +44,7 @@ Notifications are a byte stream: one notification can contain a partial frame
 or multiple frames. Buffer bytes, find `f3`, validate header, length, checksum
 and `f4`, and resynchronize after invalid input. Impose a reasonable maximum
 frame size and a buffer limit; do not silently treat a truncated frame as valid.
-The reference Swift parser has a 4096-byte cap, not a proven device limit.
+The reference parser (`F3Parser` in `tool/ble_proto.py`) has a 4096-byte cap, not a proven device limit.
 
 Script responses echo the index and contain a length-prefixed payload such as
 `{"ret":60}` or `{"err":"AttributeError"}`. Payloads are **not reliably JSON**:
@@ -60,7 +60,7 @@ encoding and sliced reads are an observed workaround for arbitrary data; see
   responses; avoid reusing an index while a request using it is pending.
 - A timeout does not prove a command failed. Do **not** automatically retry
   non-idempotent or movement commands: they may execute more than once. The
-  existing Swift tool retries queries and is not a safe template for all commands.
+  existing `cyberpi_ble` tool retries queries and is not a safe template for all commands.
 - Avoid filesystem operations in live mode; they caused disconnects on this
   unit. Long or blocking commands may time out.
 - Script frames execute Python on the robot. Expose typed, validated operations

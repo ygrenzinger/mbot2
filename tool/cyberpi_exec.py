@@ -1,7 +1,7 @@
 """cyberpi_exec.py — run Python code on CyberPi / mBot2 over BLE using the
 MicroPython raw REPL exposed by the Makeblock BLE UART (FFE1/FFE2/FFE3).
 
-Port of cyberpi_exec.swift to Python + bleak (works on macOS, Linux, Windows).
+Uses bleak, so it works on macOS, Linux and Windows.
 
 Usage:
   uv run cyberpi_exec 'print("hello from cyberpi")'
@@ -153,7 +153,7 @@ async def _run(code: str, prefix: str, debug: bool, state: dict) -> tuple[bytes,
             entry_task.cancel()
 
         state["buf"] = bytes(buf)
-        # Leave raw REPL (Ctrl-B), like the Swift tool.
+        # Leave raw REPL (Ctrl-B).
         try:
             await send(b"\x02")
         except Exception:

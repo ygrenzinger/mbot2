@@ -1,8 +1,7 @@
 """Shared BLE transport and Makeblock f3/f4 protocol helpers.
 
-This is a direct port of the logic in ``cyberpi_ble.swift`` / ``repl_run.swift``
-on top of the cross-platform ``bleak`` library (CoreBluetooth on macOS, WinRT
-on Windows, BlueZ/D-Bus on Linux).
+Implements the Makeblock f3/f4 protocol on top of the cross-platform ``bleak``
+library (CoreBluetooth on macOS, WinRT on Windows, BlueZ/D-Bus on Linux).
 
 Frames:
   f3 [hdr_check] [datalen_lo] [datalen_hi] [type] [mode] [idx_lo] [idx_hi] [data...] [cksum] f4
@@ -36,7 +35,7 @@ DEFAULT_NAME_PREFIX = "Makeblock"
 
 
 def hexd(data: bytes) -> str:
-    """Space-separated lowercase hex, like the Swift ``hex()`` helper."""
+    """Space-separated lowercase hex."""
     return " ".join(f"{b:02x}" for b in data)
 
 
@@ -66,7 +65,7 @@ class Response:
 
 
 class F3Parser:
-    """Byte-stream reassembly of f3/f4 frames (same algorithm as the Swift F3Parser)."""
+    """Byte-stream reassembly of f3/f4 frames."""
 
     def __init__(self) -> None:
         self._buf: bytearray = bytearray()
@@ -239,7 +238,7 @@ def _mtu_chunk_size(client: BleakClient, char) -> int:
 async def write_char(client: BleakClient, char, data: bytes) -> None:
     """Write ``data`` to the FFE3 characteristic.
 
-    Uses write-without-response when supported (as the Swift tools do) and
+    Uses write-without-response when supported and
     chunks to the negotiated MTU so it works on stacks that enforce the
     23-byte default (typical on Windows/Linux without MTU negotiation).
     """

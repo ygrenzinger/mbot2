@@ -1,7 +1,7 @@
 """cyberpi_ble.py — talk to CyberPi / mBot2 over BLE using the Makeblock
 "f3/f4" live-mode protocol (the same one mBlock 5 uses).
 
-Port of cyberpi_ble.swift to Python + bleak (works on macOS, Linux, Windows).
+Uses bleak, so it works on macOS, Linux and Windows.
 
 Usage: uv run cyberpi_ble [script1] [script2] ...
   e.g. uv run cyberpi_ble "cyberpi.get_battery()" "cyberpi.get_bri()"

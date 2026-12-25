@@ -1,6 +1,5 @@
 """repl_probe.py — debugging tool: exercise CyberPi's BLE REPL step by step.
 
-Port of repl_probe.swift to Python + bleak.
 Usage: uv run repl_probe
 """
 

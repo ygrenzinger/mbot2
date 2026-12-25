@@ -1,4 +1,4 @@
-"""ble_scan.py — unfiltered BLE scan (port of ble_scan.swift).
+"""ble_scan.py — unfiltered BLE scan.
 
 Usage: uv run ble_scan [seconds]
 Prints: name | id=... | rssi=... | mfg=... | services=... for each device.
@@ -46,7 +46,7 @@ async def scan(seconds: float) -> int:
             f"{name} | id={dev_id} | rssi={rssi_s} | mfg={_mfg_hex(adv)} | services={services}"
         )
         seen[dev_id] = line
-        left = time.monotonic() - deadline  # negative, like Swift's timeIntervalSince(deadline)
+        left = time.monotonic() - deadline  # negative remaining-time value
         print(f"[{left:5.1f}s left] {line}", flush=True)
 
     print("Bluetooth powered on, scanning...", flush=True)
