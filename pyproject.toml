@@ -1,0 +1,24 @@
+[project]
+name = "mbot2-tools"
+version = "0.1.0"
+description = "Cross-platform BLE tools for the mBot2 / CyberPi (Makeblock f3/f4 protocol)"
+requires-python = ">=3.10"
+dependencies = [
+    "bleak>=0.22",
+]
+
+[project.scripts]
+ble_scan = "tool.ble_scan:main"
+ble_probe = "tool.ble_probe:main"
+cyberpi_ble = "tool.cyberpi_ble:main"
+repl_run = "tool.repl_run:main"
+cyberpi_exec = "tool.cyberpi_exec:main"
+repl_probe = "tool.repl_probe:main"
+repl_test = "tool.repl_test:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["tool"]
