@@ -10,29 +10,132 @@
     --bg: #101418;
     --panel: #1a2027;
     --panel2: #222a33;
+    --border: #33404d;
     --text: #e6edf3;
     --muted: #8b98a5;
     --accent: #3b82f6;
     --danger: #dc2626;
     --ok: #22c55e;
     --warn: #f59e0b;
+    --dpad-btn: clamp(48px, 15vw, 64px);
+    --topbar-h: 104px;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); }
   body {
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    max-width: 720px;
+  }
+  [hidden] { display: none !important; }
+
+  /* Top bar */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: rgba(16, 20, 24, 0.94);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border-bottom: 1px solid #232c36;
+    padding-top: env(safe-area-inset-top);
+  }
+  .topbar-inner {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 8px 12px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "status status"
+      "tabs actions";
+    align-items: center;
+    gap: 8px;
+  }
+  .brand {
+    grid-area: status;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .brand-title { display: none; font-size: 15px; font-weight: 700; white-space: nowrap; }
+  .brand .status {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .tabs {
+    grid-area: tabs;
+    display: inline-grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    gap: 3px;
+    padding: 3px;
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    justify-self: start;
+  }
+  .tab {
+    min-height: 40px;
+    padding: 6px 14px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--muted);
+    background: transparent;
+    border: none;
+    border-radius: 8px;
+    white-space: nowrap;
+  }
+  .tab.active { background: var(--accent); color: #fff; }
+  .actions {
+    grid-area: actions;
+    display: flex;
+    gap: 6px;
+    justify-self: end;
+  }
+  .actions button {
+    min-height: 40px;
+    padding: 8px 10px;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+  @media (max-width: 380px) {
+    .actions button { padding: 7px 8px; font-size: 12px; }
+    .tab { padding: 6px 10px; font-size: 13px; }
+  }
+  @media (min-width: 640px) {
+    .topbar-inner {
+      grid-template-columns: minmax(0, 1fr) auto auto;
+      grid-template-areas: "status tabs actions";
+      gap: 12px;
+      padding: 10px 16px;
+    }
+    .brand-title { display: inline; }
+    .actions button { font-size: 14px; padding: 8px 14px; }
+  }
+
+  /* Page + tabs panels */
+  .page {
+    max-width: 1100px;
     margin: 0 auto;
     padding: 12px 12px calc(24px + env(safe-area-inset-bottom));
   }
-  h1 { font-size: 18px; margin: 4px 0 10px; }
+  .tabpanel {
+    display: grid;
+    gap: 10px;
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 720px;
+    margin: 0 auto;
+  }
   .card {
     background: var(--panel);
     border-radius: 12px;
     padding: 12px;
-    margin-bottom: 10px;
+    min-width: 0;
   }
-  .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
   .grow { flex: 1; }
   .status { font-size: 13px; color: var(--muted); }
   .status b { color: var(--text); }
@@ -44,6 +147,7 @@
     font-weight: 600;
     background: var(--panel2);
     color: var(--muted);
+    white-space: nowrap;
   }
   .pill.connected { background: #14532d; color: #86efac; }
   .pill.scanning { background: #78350f; color: #fcd34d; }
@@ -52,7 +156,7 @@
     font-size: 15px;
     color: var(--text);
     background: var(--panel2);
-    border: 1px solid #33404d;
+    border: 1px solid var(--border);
     border-radius: 10px;
     padding: 10px 14px;
     min-height: 44px;
@@ -70,18 +174,33 @@
     border-radius: 10px;
     padding: 8px 10px;
     font-size: 13px;
-    margin-bottom: 10px;
   }
-  /* D-pad */
-  .dpad-wrap { display: flex; gap: 16px; align-items: center; }
-  .dpad {
+
+  /* Control tab layout */
+  .control-grid { grid-template-areas: "warn" "drive" "extras"; }
+  .control-grid .warn { grid-area: warn; }
+  .drive-card { grid-area: drive; }
+  .extras-card { grid-area: extras; }
+
+  /* D-pad / drive */
+  .drive-grid {
     display: grid;
-    grid-template-columns: repeat(3, 64px);
-    grid-template-rows: repeat(3, 64px);
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      "dpad stop"
+      "speed speed";
+    gap: 10px 14px;
+    align-items: stretch;
+  }
+  .dpad {
+    grid-area: dpad;
+    display: grid;
+    grid-template-columns: repeat(3, var(--dpad-btn));
+    grid-template-rows: repeat(3, var(--dpad-btn));
     gap: 6px;
     touch-action: none;
     user-select: none;
-    flex-shrink: 0;
+    justify-self: start;
   }
   .dpad button {
     padding: 0;
@@ -94,15 +213,31 @@
   }
   .dpad button.active { background: var(--accent); border-color: var(--accent); color: white; }
   .dpad .spacer { visibility: hidden; }
-  .stop-col { flex: 1; display: flex; flex-direction: column; gap: 10px; }
   .stop-btn {
-    flex: 1;
-    min-height: 100px;
+    grid-area: stop;
+    width: 100%;
+    height: 100%;
+    min-height: 64px;
     font-size: 22px;
     letter-spacing: 1px;
   }
-  .speed-row { margin-top: 12px; display: flex; align-items: center; gap: 10px; }
-  input[type=range] { flex: 1; accent-color: var(--accent); height: 32px; }
+  .speed-row {
+    grid-area: speed;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+  }
+  .speed-val { min-width: 48px; text-align: right; }
+  input[type=range] { width: 100%; min-width: 0; margin: 0; accent-color: var(--accent); height: 32px; }
+  @media (min-width: 520px) {
+    .drive-grid {
+      grid-template-areas:
+        "dpad stop"
+        "dpad speed";
+      grid-template-rows: minmax(64px, 1fr) auto;
+    }
+  }
   input[type=text] {
     flex: 1;
     min-width: 0;
@@ -110,7 +245,7 @@
     font-size: 15px;
     color: var(--text);
     background: var(--panel2);
-    border: 1px solid #33404d;
+    border: 1px solid var(--border);
     border-radius: 10px;
     padding: 9px 10px;
     min-height: 44px;
@@ -120,10 +255,11 @@
     font-size: 14px;
     color: var(--text);
     background: var(--panel2);
-    border: 1px solid #33404d;
+    border: 1px solid var(--border);
     border-radius: 10px;
     padding: 8px;
     min-height: 40px;
+    min-width: 0;
   }
   .swatch {
     width: 40px;
@@ -131,15 +267,23 @@
     min-height: 40px;
     padding: 0;
     border-radius: 50%;
-    border: 2px solid #33404d;
+    border: 2px solid var(--border);
   }
+
+  /* System tab layout */
+  .system-grid { grid-template-areas: "settings" "diagnostics" "log"; }
+  .settings-card { grid-area: settings; }
+  .diagnostics-card { grid-area: diagnostics; }
+  .log-card { grid-area: log; min-width: 0; }
+
   #log {
     background: #0a0d10;
     border: 1px solid #26303a;
     border-radius: 10px;
     padding: 8px;
     margin: 0;
-    height: 220px;
+    height: min(45dvh, 320px);
+    min-height: 160px;
     overflow-y: auto;
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     font-size: 11px;
@@ -154,94 +298,130 @@
   .log-rx { color: #c4b5fd; }
   .small { font-size: 12px; color: var(--muted); }
   label.check { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
-  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+
+  @media (min-width: 820px) {
+    .tabpanel { max-width: none; margin: 0; }
+    .card { padding: 14px; }
+    .control-grid {
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+      grid-template-areas:
+        "warn warn"
+        "drive extras";
+      align-items: start;
+    }
+    .system-grid {
+      grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+      grid-template-areas:
+        "settings log"
+        "diagnostics log";
+      align-items: start;
+    }
+    .log-card {
+      position: sticky;
+      top: calc(var(--topbar-h) + 12px);
+    }
+    #log { height: min(70dvh, 560px); }
+  }
 </style>
 </head>
 <body>
-<h1>mBot2 BLE Control Spike</h1>
-
-<div class="warn">
-  Safety: lift the robot so its wheels are off the ground before driving.
-  Connects to the first device whose name starts with <code>Makeblock</code>.
-  Close mBlock / phone apps / Mac BLE tools first (only one BLE central at a time).
-</div>
-
-<div class="card">
-  <div class="row">
-    <span id="statusPill" class="pill">disconnected</span>
-    <span id="deviceName" class="status grow"></span>
-    <span id="battery" class="pill">🔋 –</span>
-  </div>
-  <div class="row" style="margin-top:10px">
-    <button id="connectBtn" class="primary grow">Connect</button>
-    <button id="disconnectBtn" class="grow" disabled>Disconnect</button>
-  </div>
-  <div class="row" style="margin-top:10px">
-    <label class="small" for="moduleSel">Drive module:</label>
-    <select id="moduleSel">
-      <option value="cyberpi.mbot2">cyberpi.mbot2</option>
-      <option value="mbot2">import mbot2</option>
-    </select>
-    <label class="check"><input type="checkbox" id="verboseChk"> verbose hex</label>
-  </div>
-</div>
-
-<div class="card">
-  <div class="dpad-wrap">
-    <div class="dpad" id="dpad">
-      <span class="spacer"></span>
-      <button data-dir="up" aria-label="Forward">▲</button>
-      <span class="spacer"></span>
-      <button data-dir="left" aria-label="Left">◀</button>
-      <span class="spacer"></span>
-      <button data-dir="right" aria-label="Right">▶</button>
-      <span class="spacer"></span>
-      <button data-dir="down" aria-label="Backward">▼</button>
-      <span class="spacer"></span>
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <span class="brand-title">mBot2</span>
+      <span id="statusPill" class="pill">disconnected</span>
+      <span id="deviceName" class="status"></span>
+      <span id="battery" class="pill">🔋 –</span>
     </div>
-    <div class="stop-col">
-      <button id="stopBtn" class="danger stop-btn" disabled>STOP</button>
-      <div class="speed-row">
-        <span class="small">Speed</span>
-        <input id="speedSlider" type="range" min="10" max="80" step="5" value="40">
-        <span id="speedVal" class="small" style="min-width:48px;text-align:right">40 RPM</span>
+    <div class="tabs" role="tablist" aria-label="Sections">
+      <button id="tabControl" class="tab active" role="tab" aria-selected="true" aria-controls="panelControl" data-tab="control">Control</button>
+      <button id="tabSystem" class="tab" role="tab" aria-selected="false" aria-controls="panelSystem" data-tab="system">System</button>
+    </div>
+    <div class="actions">
+      <button id="connectBtn" class="primary">Connect</button>
+      <button id="disconnectBtn" disabled>Disconnect</button>
+    </div>
+  </div>
+</header>
+
+<main class="page">
+  <section id="panelControl" class="tabpanel control-grid" role="tabpanel" aria-labelledby="tabControl">
+    <div class="warn">
+      Safety: lift the robot so its wheels are off the ground before driving.
+      Connects to the first device whose name starts with <code>Makeblock</code>.
+      Close mBlock / phone apps / Mac BLE tools first (only one BLE central at a time).
+    </div>
+
+    <div class="card drive-card">
+      <div class="drive-grid">
+        <div class="dpad" id="dpad">
+          <span class="spacer"></span>
+          <button data-dir="up" aria-label="Forward">▲</button>
+          <span class="spacer"></span>
+          <button data-dir="left" aria-label="Left">◀</button>
+          <span class="spacer"></span>
+          <button data-dir="right" aria-label="Right">▶</button>
+          <span class="spacer"></span>
+          <button data-dir="down" aria-label="Backward">▼</button>
+          <span class="spacer"></span>
+        </div>
+        <button id="stopBtn" class="danger stop-btn" disabled>STOP</button>
+        <div class="speed-row">
+          <label class="small" for="speedSlider">Speed</label>
+          <input id="speedSlider" type="range" min="10" max="80" step="5" value="40">
+          <span id="speedVal" class="small speed-val">40 RPM</span>
+        </div>
       </div>
     </div>
-  </div>
-</div>
 
-<div class="card">
-  <div class="row">
-    <button class="swatch" data-led="255,0,0" style="background:#ff0000" aria-label="Red LED"></button>
-    <button class="swatch" data-led="0,255,0" style="background:#00ff00" aria-label="Green LED"></button>
-    <button class="swatch" data-led="0,0,255" style="background:#0000ff" aria-label="Blue LED"></button>
-    <button class="swatch" data-led="255,255,255" style="background:#ffffff" aria-label="White LED"></button>
-    <button id="ledOffBtn">LED off</button>
-    <button id="beepBtn">Beep</button>
-  </div>
-  <div class="row" style="margin-top:8px">
-    <input id="textInput" type="text" placeholder="Text for CyberPi screen" maxlength="60">
-    <button id="textBtn">Send</button>
-  </div>
-</div>
+    <div class="card extras-card">
+      <div class="row">
+        <button class="swatch" data-led="255,0,0" style="background:#ff0000" aria-label="Red LED"></button>
+        <button class="swatch" data-led="0,255,0" style="background:#00ff00" aria-label="Green LED"></button>
+        <button class="swatch" data-led="0,0,255" style="background:#0000ff" aria-label="Blue LED"></button>
+        <button class="swatch" data-led="255,255,255" style="background:#ffffff" aria-label="White LED"></button>
+        <button id="ledOffBtn">LED off</button>
+        <button id="beepBtn">Beep</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <input id="textInput" type="text" placeholder="Text for CyberPi screen" maxlength="60">
+        <button id="textBtn">Send</button>
+      </div>
+    </div>
+  </section>
 
-<div class="card">
-  <div class="row">
-    <button id="batteryBtn">Read battery</button>
-    <button id="pingBtn">Ping x10</button>
-    <button id="selftestBtn">Self-test</button>
-    <button id="clearLogBtn">Clear log</button>
-    <button id="downloadLogBtn">Save log</button>
-  </div>
-  <div class="row" style="margin-top:8px">
-    <span id="batteryText" class="small">Battery: –</span>
-    <span id="rateText" class="small"></span>
-  </div>
-</div>
+  <section id="panelSystem" class="tabpanel system-grid" role="tabpanel" aria-labelledby="tabSystem" hidden>
+    <div class="card settings-card">
+      <div class="row">
+        <label class="small" for="moduleSel">Drive module:</label>
+        <select id="moduleSel">
+          <option value="cyberpi.mbot2">cyberpi.mbot2</option>
+          <option value="mbot2">import mbot2</option>
+        </select>
+        <label class="check"><input type="checkbox" id="verboseChk"> verbose hex</label>
+      </div>
+    </div>
 
-<div class="card">
-  <pre id="log"></pre>
-</div>
+    <div class="card diagnostics-card">
+      <div class="row">
+        <button id="batteryBtn">Read battery</button>
+        <button id="pingBtn">Ping x10</button>
+        <button id="selftestBtn">Self-test</button>
+        <button id="clearLogBtn">Clear log</button>
+        <button id="downloadLogBtn">Save log</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <span id="batteryText" class="small">Battery: –</span>
+        <span id="rateText" class="small"></span>
+      </div>
+    </div>
+
+    <div class="card log-card">
+      <pre id="log"></pre>
+    </div>
+  </section>
+</main>
 
 <script>
 "use strict";
@@ -918,6 +1098,41 @@ $("downloadLogBtn").addEventListener("click", () => {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 });
+
+// ---------------------------------------------------------------------------
+// Tabs: Control / System. Leaving Control always stops the robot.
+// ---------------------------------------------------------------------------
+let activeTab = "control";
+function selectTab(name) {
+  if (name !== "control" && activeTab === "control") stopDriving(false);
+  activeTab = name;
+  document.querySelectorAll(".tab").forEach(btn => {
+    const selected = btn.dataset.tab === name;
+    btn.classList.toggle("active", selected);
+    btn.setAttribute("aria-selected", selected ? "true" : "false");
+  });
+  $("panelControl").hidden = name !== "control";
+  $("panelSystem").hidden = name !== "system";
+}
+document.querySelectorAll(".tab").forEach(btn => {
+  btn.addEventListener("click", () => selectTab(btn.dataset.tab));
+  btn.addEventListener("keydown", e => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    e.preventDefault();
+    const next = btn.dataset.tab === "control" ? "system" : "control";
+    selectTab(next);
+    $(next === "control" ? "tabControl" : "tabSystem").focus();
+  });
+});
+
+// Keep the sticky log panel offset in sync with the top bar height.
+const topbarEl = document.querySelector(".topbar");
+function syncTopbarHeight() {
+  document.documentElement.style.setProperty("--topbar-h", topbarEl.offsetHeight + "px");
+}
+syncTopbarHeight();
+window.addEventListener("resize", syncTopbarHeight);
+if ("ResizeObserver" in window) new ResizeObserver(syncTopbarHeight).observe(topbarEl);
 
 // Best-effort stop when the page is hidden/closed or BT goes away.
 document.addEventListener("visibilitychange", () => {
