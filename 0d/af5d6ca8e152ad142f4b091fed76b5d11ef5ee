@@ -1,0 +1,42 @@
+app/application/distance.js
+  s_3727b0a0f54615::t_9075233fa34ffb 24-25
+  s_3727b0a0f54615::t_815436b12b1e3b 14,19,21,30,34,36,39,41,44,48-49,74,89,99,121,128
+app/styles.css
+  s_3727b0a0f54615::t_815436b12b1e3b 326,357
+  s_3727b0a0f54615::t_9075233fa34ffb 345-354
+app/tests/wall-detector.test.js
+  s_3727b0a0f54615::t_815436b12b1e3b 1-48
+app/ui/view.js
+  s_3727b0a0f54615::t_815436b12b1e3b 77,114-119,121,161-162
+  s_3727b0a0f54615::t_9075233fa34ffb 112-113
+app/application/controller.js
+  s_3727b0a0f54615::t_815436b12b1e3b 19-20,45-46,170-171
+app/README.md
+  s_3727b0a0f54615::t_815436b12b1e3b 102,104,106-110,115
+app/robot/wall-detector.js
+  s_3727b0a0f54615::t_815436b12b1e3b 1-123
+app/mbot2-control.html
+  s_3727b0a0f54615::t_815436b12b1e3b 47-48
+app/tests/control.test.js
+  s_3727b0a0f54615::t_9075233fa34ffb 142,173,192,209
+  s_3727b0a0f54615::t_f0186583bae45a 112
+  s_3727b0a0f54615::t_815436b12b1e3b 107,145-148,154,170,176-181,183,186,189-190,196,201-202,207,211,215-217
+app/robot/cyberpi-robot.js
+  s_3727b0a0f54615::t_815436b12b1e3b 1,106
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "0daf5d6ca8e152ad142f4b091fed76b5d11ef5ee",
+  "prompts": {},
+  "sessions": {
+    "s_3727b0a0f54615": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b2f1-27a1-7a13-b965-c2a918983679",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Yannick Grenzinger <yannick.grenzinger@gmail.com>"
+    }
+  }
+}
