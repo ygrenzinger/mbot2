@@ -1,8 +1,9 @@
 // State shared with live-mode queries: generation, running, heartbeat, cm, samples.
 export const worker = `
 
-def _wall_run(s):
+def wall_detector(s):
     audio = cyberpi.audio
+    shown = None
     zone = 0
     second = sounding = False
     last = time.ticks_ms()
@@ -43,6 +44,13 @@ def _wall_run(s):
                 sounding = True
                 last = now
                 second = zone == 3 and not second
+            value = int(cm + 0.5)
+            if shown is None or (value != shown and time.ticks_diff(now, drawn) >= 500):
+                cyberpi.console.clear()
+                cyberpi.console.set_font(24)
+                cyberpi.console.println(str(value) + " cm")
+                shown = value
+                drawn = now
             time.sleep_ms(max(1, 50-time.ticks_diff(time.ticks_ms(), start)))
     finally:
         try:
@@ -51,8 +59,12 @@ def _wall_run(s):
             if zone:
                 audio.set_vol(volume)
         finally:
-            s[1] = False
-            s[3] = -1
+            try:
+                cyberpi.console.clear()
+                cyberpi.console.set_font(16)
+            finally:
+                s[1] = False
+                s[3] = -1
 
 def _wall_read(key, stop=False):
     s = _wall_state
@@ -76,7 +88,7 @@ def _wall_start(key, threads, run):
         raise
 `;
 
-export function alarmCommands(read) {
+export function wallDetectorCommands(read) {
   async function confirm(key, stop) {
     for (let i = 0; i < 10; i++) {
       const cm = await read(
@@ -88,11 +100,11 @@ export function alarmCommands(read) {
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
     throw Error(
-      "Alarm worker did not confirm " + (stop ? "shutdown" : "startup"),
+      "Wall detector worker did not confirm " + (stop ? "shutdown" : "startup"),
     );
   }
   return {
-    async startAlarm(key, current) {
+    async startWallDetector(key, current) {
       // Short frames allow priority STOP writes between chunks.
       for (let i = 0; i < worker.length; i += 160) {
         if (!current()) return;
@@ -102,10 +114,10 @@ export function alarmCommands(read) {
       if (!current()) return;
       await read("exec(_wall_src)", 3000);
       if (!current()) return;
-      await read(`_wall_start(${key},_thread,_wall_run)`, 1500);
+      await read(`_wall_start(${key},_thread,wall_detector)`, 1500);
       if (current()) await confirm(key, false);
     },
-    stopAlarm: (key) => confirm(key, true),
-    readAlarm: (key) => read(`_wall_read(${key})`, 1000),
+    stopWallDetector: (key) => confirm(key, true),
+    readWallDetector: (key) => read(`_wall_read(${key})`, 1000),
   };
 }

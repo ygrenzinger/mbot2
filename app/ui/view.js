@@ -74,8 +74,7 @@ export function bind(controller) {
   const distanceStateEl = $("distanceState");
   const distanceFillEl = $("distanceFill");
   const distanceTrackEl = $("distanceTrack");
-  const distanceAlarmBtn = $("distanceAlarmBtn");
-  const distanceScreenBtn = $("distanceScreenBtn");
+  const distanceWallDetectorBtn = $("distanceWallDetectorBtn");
   function setDistanceUi(
     valueText,
     stateText,
@@ -110,22 +109,16 @@ export function bind(controller) {
   }
 
   function syncDistanceToggles(state) {
-    distanceAlarmBtn.disabled = state.status !== "ready" || state.alarmPending;
-    distanceAlarmBtn.textContent = state.alarmPending
-      ? "Alarm…"
-      : state.alarm
-        ? "🔊 Alarm on"
-        : "🔇 Alarm off";
-    distanceAlarmBtn.setAttribute(
+    distanceWallDetectorBtn.disabled =
+      state.status !== "ready" || state.wallDetectorPending;
+    distanceWallDetectorBtn.textContent = state.wallDetectorPending
+      ? "Wall detector…"
+      : state.wallDetector
+        ? "🔊 Wall detector on"
+        : "🔇 Wall detector off";
+    distanceWallDetectorBtn.setAttribute(
       "aria-pressed",
-      state.alarm ? "true" : "false",
-    );
-    distanceScreenBtn.textContent = state.screen
-      ? "📺 Screen on"
-      : "📺 Screen off";
-    distanceScreenBtn.setAttribute(
-      "aria-pressed",
-      state.screen ? "true" : "false",
+      state.wallDetector ? "true" : "false",
     );
   }
   let wakeLock = null;
@@ -165,11 +158,8 @@ export function bind(controller) {
   $("selftestBtn").addEventListener("click", selfTest);
   $("ledOffBtn").addEventListener("click", ledOff);
   $("beepBtn").addEventListener("click", beep);
-  $("distanceAlarmBtn").addEventListener("click", () => {
-    controller.toggleAlarm();
-  });
-  $("distanceScreenBtn").addEventListener("click", () => {
-    controller.toggleScreen();
+  $("distanceWallDetectorBtn").addEventListener("click", () => {
+    controller.toggleWallDetector();
   });
   $("textBtn").addEventListener("click", () => {
     const t = $("textInput").value;

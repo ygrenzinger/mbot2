@@ -11,8 +11,6 @@ export function classifyDistance(cm) {
     return {
       cm: safeCm,
       rounded,
-      screenValue: "300+ cm",
-      screenStatus: "NO OBJECT",
       zone: "out",
     };
   }
@@ -20,8 +18,6 @@ export function classifyDistance(cm) {
     return {
       cm: safeCm,
       rounded,
-      screenValue: `${rounded} cm`,
-      screenStatus: "TOO CLOSE",
       zone: "too-close",
     };
   }
@@ -29,8 +25,6 @@ export function classifyDistance(cm) {
     return {
       cm: safeCm,
       rounded,
-      screenValue: `${rounded} cm`,
-      screenStatus: "OBJECT NEAR",
       zone: "near",
     };
   }
@@ -38,16 +32,12 @@ export function classifyDistance(cm) {
     return {
       cm: safeCm,
       rounded,
-      screenValue: `${rounded} cm`,
-      screenStatus: "CAUTION",
       zone: "caution",
     };
   }
   return {
     cm: safeCm,
     rounded,
-    screenValue: `${rounded} cm`,
-    screenStatus: "CLEAR",
     zone: "clear",
   };
 }

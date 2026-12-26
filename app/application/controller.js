@@ -16,9 +16,8 @@ export function createController(factory, log = () => {}, clock = systemClock) {
     status: "disconnected",
     battery: null,
     name: "",
-    alarm: false,
-    alarmPending: false,
-    screen: true,
+    wallDetector: false,
+    wallDetectorPending: false,
     distance: null,
     source: null,
   };
@@ -43,8 +42,8 @@ export function createController(factory, log = () => {}, clock = systemClock) {
     old?.dispose();
     emit({
       status: "disconnected",
-      alarm: false,
-      alarmPending: false,
+      wallDetector: false,
+      wallDetectorPending: false,
       battery: null,
       name: "",
       distance: null,
@@ -76,7 +75,6 @@ export function createController(factory, log = () => {}, clock = systemClock) {
     drive.setMaxRpm(rpm);
     const distance = distanceMonitor(options);
 
-    if (!state.screen) distance.setDistanceScreenEnabled(false);
     async function battery() {
       try {
         const value = await current.getBattery();
@@ -169,12 +167,8 @@ export function createController(factory, log = () => {}, clock = systemClock) {
     linkLost() {
       if (robot) lost(robot);
     },
-    toggleAlarm() {
-      if (allowed()) return features.distance.toggleAlarm();
-    },
-    toggleScreen() {
-      emit({ screen: !state.screen });
-      features?.distance.setDistanceScreenEnabled(state.screen);
+    toggleWallDetector() {
+      if (allowed()) return features.distance.toggleWallDetector();
     },
     readBattery: () => features?.battery(),
     ...Object.fromEntries(

@@ -104,19 +104,12 @@ function fixture(t) {
   const events = [];
   const robot = {
     connect: async () => ({ battery: 60 }),
-    readAlarm: async () => 12,
+    readWallDetector: async () => 12,
     getDistance: async () => 12,
     setModule() {},
     disconnect() {},
   };
-  for (const key of [
-    "drive",
-    "stop",
-    "startAlarm",
-    "stopAlarm",
-    "showDistance",
-    "clearScreen",
-  ])
+  for (const key of ["drive", "stop", "startWallDetector", "stopWallDetector"])
     robot[key] = async () => {
       events.push(key);
     };
@@ -146,19 +139,19 @@ for (const reason of ["release", "hidden", "stall", "tab"]) {
     assert.ok(!events.slice(count).includes("drive"));
   });
 }
-test("sensor failure silences alarm and marks stale", async (t) => {
+test("sensor failure silences wall detector and marks stale", async (t) => {
   const { controller: c, events, robot, state } = fixture(t);
   await c.connect();
-  assert.equal(state().alarm, false);
-  await c.toggleAlarm();
-  assert.ok(events.includes("startAlarm"));
-  robot.readAlarm = async () => {
+  assert.equal(state().wallDetector, false);
+  await c.toggleWallDetector();
+  assert.ok(events.includes("startWallDetector"));
+  robot.readWallDetector = async () => {
     throw Error("offline");
   };
   t.mock.timers.tick(250);
   await Promise.resolve();
   assert.equal(state().distance.status, "stale");
-  assert.ok(events.includes("stopAlarm"));
+  assert.ok(events.includes("stopWallDetector"));
 });
 test("no motion during initialization, late sensor result ignored across reconnect", async (t) => {
   const { controller: c, robot, state, events } = fixture(t);
@@ -174,52 +167,52 @@ test("no motion during initialization, late sensor result ignored across reconne
   gate.resolve(3);
   await Promise.resolve();
   assert.equal(state().distance.info.cm, 70);
-  assert.ok(!events.includes("startAlarm"));
+  assert.ok(!events.includes("startWallDetector"));
 });
 
-test("alarm requires opt-in and stops on pause and disconnect", async (t) => {
+test("wall detector requires opt-in and stops on pause and disconnect", async (t) => {
   const { controller: c, state, events } = fixture(t);
   await c.connect();
-  assert.equal(state().alarm, false);
-  await c.toggleAlarm();
-  assert.equal(state().alarm, true);
-  await c.toggleAlarm();
-  assert.equal(state().alarm, false);
-  await c.toggleAlarm();
+  assert.equal(state().wallDetector, false);
+  await c.toggleWallDetector();
+  assert.equal(state().wallDetector, true);
+  await c.toggleWallDetector();
+  assert.equal(state().wallDetector, false);
+  await c.toggleWallDetector();
   c.activity(false, true);
-  assert.equal(state().alarm, false);
+  assert.equal(state().wallDetector, false);
   await Promise.resolve();
   c.activity(true, true);
-  await c.toggleAlarm();
+  await c.toggleWallDetector();
   await c.disconnect();
   await c.connect();
-  assert.equal(state().alarm, false);
-  assert.equal(events.filter((x) => x === "stopAlarm").length, 3);
+  assert.equal(state().wallDetector, false);
+  assert.equal(events.filter((x) => x === "stopWallDetector").length, 3);
 });
-test("duplicate clicks and late startup cannot revive a paused alarm", async (t) => {
+test("duplicate clicks and late startup cannot revive a paused wall detector", async (t) => {
   const { controller: c, robot, state } = fixture(t);
   const gate = Promise.withResolvers();
   let starts = 0;
-  robot.startAlarm = () => {
+  robot.startWallDetector = () => {
     starts++;
     return gate.promise;
   };
   await c.connect();
-  const task = c.toggleAlarm();
-  await c.toggleAlarm();
+  const task = c.toggleWallDetector();
+  await c.toggleWallDetector();
   assert.equal(starts, 1);
   c.activity(true, false);
   gate.resolve();
   await task;
-  assert.equal(state().alarm, false);
+  assert.equal(state().wallDetector, false);
 });
-test("unsupported worker leaves alarm off", async (t) => {
+test("unsupported worker leaves wall detector off", async (t) => {
   const { controller: c, robot, state } = fixture(t);
-  robot.startAlarm = async () => {
+  robot.startWallDetector = async () => {
     throw Error("unsupported");
   };
   await c.connect();
-  await c.toggleAlarm();
-  assert.equal(state().alarmPending, false);
-  assert.equal(state().alarm, false);
+  await c.toggleWallDetector();
+  assert.equal(state().wallDetectorPending, false);
+  assert.equal(state().wallDetector, false);
 });

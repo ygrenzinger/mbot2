@@ -323,7 +323,7 @@ button.danger {
 .distance-track {
   flex: 1 1 auto;
   height: 10px;
-  min-width: 40px;
+  min-width: 0;
   border-radius: 999px;
   background: #0c1116;
   border: 1px solid #26303a;
@@ -342,12 +342,19 @@ button.danger {
 .distance-card.stale .distance-track {
   opacity: 0.45;
 }
-.distance-tools {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+@media (max-width: 360px) {
+  .distance-body {
+    gap: 6px;
+  }
+  .distance-value {
+    font-size: 24px;
+  }
+  .distance-body .distance-tool {
+    padding-inline: 6px;
+  }
 }
 .distance-tool {
+  white-space: nowrap;
   min-height: 36px;
   padding: 5px 10px;
   font-size: 12px;

@@ -1,15 +1,7 @@
-import { alarmCommands } from "./alarm.js";
+import { wallDetectorCommands } from "./wall-detector.js";
 function modCall(mod, fn, args) {
   if (mod === "mbot2") return `import mbot2;mbot2.${fn}(${args})`;
   return `${mod}.${fn}(${args})`;
-}
-function buildDistanceScreenScript(info) {
-  return (
-    "cyberpi.console.clear();cyberpi.console.set_font(24);" +
-    `cyberpi.console.println(${JSON.stringify(info.screenValue)});` +
-    "cyberpi.console.set_font(16);" +
-    `cyberpi.console.println(${JSON.stringify(info.screenStatus)})`
-  );
 }
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -111,14 +103,12 @@ export function createRobot(session, log = () => {}) {
     },
     disconnect: session.close,
     getBattery,
-    ...alarmCommands(read),
+    ...wallDetectorCommands(read),
     getDistance: () => read("cyberpi.ultrasonic2.get(1)", 1500),
     // EM1 is the inverted physical right wheel.
     drive: ({ left, right }) =>
       send(modCall(mod, "drive_speed", [-right, left].join(", ")), 0, "drive"),
     stop: () => send(modCall(mod, "EM_stop", "'all'"), 0, "stop"),
-    showDistance: (info) => send(buildDistanceScreenScript(info)),
-    clearScreen: () => send("cyberpi.console.clear()"),
     sendLed,
     ledOff,
     beep,
