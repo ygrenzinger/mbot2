@@ -186,10 +186,95 @@
   .control-grid {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
+      "distance distance"
       "warn warn"
       "slot drive"
       "extras extras";
     align-items: stretch;
+  }
+  .distance-card {
+    grid-area: distance;
+    display: grid;
+    gap: 8px;
+    background: linear-gradient(135deg, #1a2027, #1c2632);
+  }
+  .distance-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-width: 0;
+  }
+  .distance-label {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .distance-state {
+    flex: 0 1 auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .distance-state.too-close { background: #7f1d1d; color: #fecaca; }
+  .distance-state.near { background: #9a3412; color: #fed7aa; }
+  .distance-state.caution { background: #713f12; color: #fde047; }
+  .distance-state.clear { background: #14532d; color: #86efac; }
+  .distance-state.out { background: var(--panel2); color: var(--muted); }
+  .distance-state.error { background: #450a0a; color: #fca5a5; }
+  .distance-body {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+  }
+  .distance-reading {
+    flex: 0 0 auto;
+    min-width: 4.5ch;
+    display: flex;
+    align-items: baseline;
+    gap: 3px;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+  }
+  .distance-value { font-size: 30px; font-weight: 700; }
+  .distance-unit { font-size: 14px; font-weight: 600; color: var(--muted); }
+  .distance-track {
+    flex: 1 1 auto;
+    height: 10px;
+    min-width: 40px;
+    border-radius: 999px;
+    background: #0c1116;
+    border: 1px solid #26303a;
+    overflow: hidden;
+  }
+  .distance-fill {
+    width: 0%;
+    height: 100%;
+    border-radius: 999px;
+    background: var(--muted);
+    transition: width 0.15s linear, background-color 0.15s linear;
+  }
+  .distance-card.stale .distance-reading,
+  .distance-card.stale .distance-track { opacity: 0.45; }
+  .distance-tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .distance-tool {
+    min-height: 36px;
+    padding: 5px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    border-radius: 999px;
+    color: var(--muted);
+  }
+  .distance-tool[aria-pressed="true"] {
+    color: var(--text);
+    border-color: var(--accent);
+    background: #1e3a5f;
   }
   .control-grid .warn { grid-area: warn; }
   .control-slot {
@@ -379,6 +464,7 @@
     .control-grid {
       grid-template-columns: minmax(0, 1fr) auto;
       grid-template-areas:
+        "distance distance"
         "warn warn"
         "slot drive"
         "extras extras";
@@ -425,6 +511,30 @@
 
 <main class="page">
   <section id="panelControl" class="tabpanel control-grid" role="tabpanel" aria-labelledby="tabControl">
+    <div class="card distance-card" id="distanceCard">
+      <div class="distance-head">
+        <span class="distance-label">DISTANCE AHEAD</span>
+        <span id="distanceState" class="pill distance-state">Connect to read</span>
+      </div>
+      <div class="distance-body">
+        <div class="distance-reading" aria-hidden="true">
+          <span id="distanceValue" class="distance-value">—</span>
+          <span class="distance-unit">cm</span>
+        </div>
+        <div id="distanceTrack" class="distance-track" role="meter"
+             aria-label="Distance to nearest object ahead"
+             aria-valuemin="0" aria-valuemax="300">
+          <div id="distanceFill" class="distance-fill"></div>
+        </div>
+      </div>
+      <div class="distance-tools">
+        <button id="distanceAlarmBtn" class="distance-tool" type="button"
+                aria-pressed="true" title="Toggle proximity alarm on the robot">🔊 Alarm on</button>
+        <button id="distanceScreenBtn" class="distance-tool" type="button"
+                aria-pressed="true" title="Mirror distance on the CyberPi screen">📺 Screen on</button>
+      </div>
+    </div>
+
     <div class="warn">
       Safety: lift the robot so its wheels are off the ground before driving.
       Connects to the first device whose name starts with <code>Makeblock</code>.
@@ -866,6 +976,9 @@ async function connect() {
     await readBattery();
     log("Handshake + battery query complete — GO", "log-ok");
 
+    await readRobotVolume();
+    startDistancePolling();
+
     batteryTimer = setInterval(() => {
       if (connected && !document.hidden) readBattery().catch(() => {});
     }, 5000);
@@ -878,6 +991,7 @@ async function connect() {
 
 function cleanupConnection() {
   stopDriving(true);
+  pauseDistanceMonitoring();
   connected = false;
   rejectAllPending("disconnected");
   if (batteryTimer) { clearInterval(batteryTimer); batteryTimer = null; }
@@ -888,6 +1002,7 @@ function cleanupConnection() {
   setStatus("", "disconnected");
   deviceNameEl.textContent = "";
   releaseWakeLock();
+  resetDistanceUi("Connect to read");
 }
 
 function onDisconnected() {
@@ -898,6 +1013,11 @@ function onDisconnected() {
 
 async function disconnect() {
   stopDriving(true);
+  stopDistancePolling();
+  clearDistanceScreen();
+  // Let queued mode-0 cleanup frames (motor stop, audio stop, screen clear)
+  // leave the BLE write queue before the link is torn down.
+  await Promise.race([writeChain.catch(() => {}), sleep(300)]);
   cleanupConnection();
   try {
     if (device && device.gatt && device.gatt.connected) device.gatt.disconnect();
@@ -915,6 +1035,431 @@ async function readBattery() {
     log("Battery read failed: " + err.message, "log-err");
     return null;
   }
+}
+
+// ---------------------------------------------------------------------------
+// Ultrasonic Sensor 2: distance ahead (single mBuild port = index 1)
+// ---------------------------------------------------------------------------
+const ULTRASONIC_INDEX = 1;
+const DISTANCE_POLL_MS = 250;
+const DISTANCE_FAIL_POLL_MS = 1000;
+const DISTANCE_TIMEOUT_MS = 1500;
+const DISTANCE_RED_MAX_CM = 4;       // 0-4 cm: red "Too close" + double beep
+const DISTANCE_ORANGE_MAX_CM = 20;   // 5-20 cm: orange "Object near" + single beep
+const DISTANCE_CAUTION_MAX_CM = 60;  // 21-60 cm: yellow "Caution", silent
+const DISTANCE_MAX_CM = 300;
+const DISTANCE_BAR_MAX_CM = 100;
+const DISTANCE_SCREEN_MIN_MS = 500;
+
+const ALARM_ORANGE_FREQ = 660;
+const ALARM_ORANGE_TONE_S = 0.08;
+const ALARM_ORANGE_MIN_VOL = 30;     // at 20 cm
+const ALARM_ORANGE_MAX_VOL = 60;     // at 5 cm
+const ALARM_ORANGE_SLOW_MS = 800;    // at 20 cm
+const ALARM_ORANGE_FAST_MS = 400;    // at 5 cm
+const ALARM_RED_FREQ = 990;
+const ALARM_RED_TONE_S = 0.07;
+const ALARM_RED_GAP_MS = 120;        // between the two beeps
+const ALARM_RED_EDGE_VOL = 65;       // at 5 cm boundary
+const ALARM_RED_CLOSE_VOL = 85;      // at 0 cm
+const ALARM_RED_SLOW_MS = 460;       // cycle at 5 cm
+const ALARM_RED_FAST_MS = 300;       // cycle at 0 cm
+
+const distanceCardEl = $("distanceCard");
+const distanceValueEl = $("distanceValue");
+const distanceStateEl = $("distanceState");
+const distanceFillEl = $("distanceFill");
+const distanceTrackEl = $("distanceTrack");
+const distanceAlarmBtn = $("distanceAlarmBtn");
+const distanceScreenBtn = $("distanceScreenBtn");
+
+let distanceToken = 0;
+let distanceTimer = null;
+let distanceFailures = 0;
+let distanceErrorLogged = false;
+let distanceHasReading = false;
+let distanceFresh = false;
+let lastDistanceCm = null;
+let lastDistanceInfo = null;
+
+const alarmState = {
+  enabled: true,
+  timer: null,
+  zone: null,           // "orange" | "red" | null
+  cm: 0,
+  redSecond: false,     // true when the next red pulse is the second of the pair
+  outputStarted: false,
+  lastSentVolume: null,
+  volumeChanged: false,
+  savedVolume: 50
+};
+
+const screenState = {
+  enabled: true,
+  timer: null,
+  pending: null,        // { sig, script }
+  lastSig: "",
+  lastSentAt: 0,
+  hasContent: false
+};
+
+function clampValue(value, min, max) {
+  return Math.min(max, Math.max(min, value));
+}
+
+function setDistanceUi(valueText, stateText, stateClass, color, fillPct, ariaNow) {
+  distanceValueEl.textContent = valueText;
+  distanceStateEl.textContent = stateText;
+  distanceStateEl.className = "pill distance-state" + (stateClass ? " " + stateClass : "");
+  distanceFillEl.style.width = Math.max(0, Math.min(100, fillPct)) + "%";
+  distanceFillEl.style.background = color || "var(--muted)";
+  if (ariaNow === null || ariaNow === undefined || !Number.isFinite(ariaNow)) {
+    distanceTrackEl.removeAttribute("aria-valuenow");
+    distanceTrackEl.removeAttribute("aria-valuetext");
+  } else {
+    distanceTrackEl.setAttribute("aria-valuenow", String(Math.round(ariaNow)));
+    distanceTrackEl.setAttribute("aria-valuetext", `${valueText} centimeters, ${stateText}`);
+  }
+}
+
+function resetDistanceUi(reason) {
+  distanceHasReading = false;
+  distanceFresh = false;
+  lastDistanceCm = null;
+  lastDistanceInfo = null;
+  distanceCardEl.classList.remove("stale");
+  setDistanceUi("—", reason || "Connect to read", "", "var(--muted)", 0, null);
+}
+
+function distanceClosenessPct(cm) {
+  // Proximity bar: full at 5 cm and below, empty at DISTANCE_BAR_MAX_CM and beyond.
+  const t = (Math.min(DISTANCE_BAR_MAX_CM, Math.max(5, cm)) - 5) / (DISTANCE_BAR_MAX_CM - 5);
+  return Math.round((1 - t) * 100);
+}
+
+function classifyDistance(cm) {
+  const safeCm = Math.max(0, cm);
+  const rounded = Math.round(safeCm);
+  const fillPct = distanceClosenessPct(safeCm);
+  if (rounded >= DISTANCE_MAX_CM) {
+    return {
+      cm: safeCm, rounded, alarmZone: null,
+      valueText: "≥300", screenValue: "300+ cm",
+      stateText: "No object in range", screenStatus: "NO OBJECT",
+      stateClass: "out", color: "#8b98a5", fillPct: 0, ariaNow: DISTANCE_MAX_CM
+    };
+  }
+  if (rounded <= DISTANCE_RED_MAX_CM) {
+    return {
+      cm: safeCm, rounded, alarmZone: "red",
+      valueText: String(rounded), screenValue: `${rounded} cm`,
+      stateText: "Too close", screenStatus: "TOO CLOSE",
+      stateClass: "too-close", color: "#dc2626", fillPct, ariaNow: safeCm
+    };
+  }
+  if (rounded <= DISTANCE_ORANGE_MAX_CM) {
+    return {
+      cm: safeCm, rounded, alarmZone: "orange",
+      valueText: String(rounded), screenValue: `${rounded} cm`,
+      stateText: "Object near", screenStatus: "OBJECT NEAR",
+      stateClass: "near", color: "#f97316", fillPct, ariaNow: safeCm
+    };
+  }
+  if (rounded <= DISTANCE_CAUTION_MAX_CM) {
+    return {
+      cm: safeCm, rounded, alarmZone: null,
+      valueText: String(rounded), screenValue: `${rounded} cm`,
+      stateText: "Caution", screenStatus: "CAUTION",
+      stateClass: "caution", color: "#eab308", fillPct, ariaNow: safeCm
+    };
+  }
+  return {
+    cm: safeCm, rounded, alarmZone: null,
+    valueText: String(rounded), screenValue: `${rounded} cm`,
+    stateText: "Clear", screenStatus: "CLEAR",
+    stateClass: "clear", color: "#22c55e", fillPct, ariaNow: safeCm
+  };
+}
+
+function orangeAlarmVolume(cm) {
+  const d = clampValue(cm, 5, 20);
+  return Math.round(ALARM_ORANGE_MAX_VOL - ((d - 5) / 15) * (ALARM_ORANGE_MAX_VOL - ALARM_ORANGE_MIN_VOL));
+}
+
+function orangeAlarmInterval(cm) {
+  const d = clampValue(cm, 5, 20);
+  return Math.round(ALARM_ORANGE_FAST_MS + ((d - 5) / 15) * (ALARM_ORANGE_SLOW_MS - ALARM_ORANGE_FAST_MS));
+}
+
+function redAlarmVolume(cm) {
+  const d = clampValue(cm, 0, 5);
+  return Math.round(ALARM_RED_CLOSE_VOL - (d / 5) * (ALARM_RED_CLOSE_VOL - ALARM_RED_EDGE_VOL));
+}
+
+function redAlarmCycle(cm) {
+  const d = clampValue(cm, 0, 5);
+  return Math.round(ALARM_RED_FAST_MS + (d / 5) * (ALARM_RED_SLOW_MS - ALARM_RED_FAST_MS));
+}
+
+function sendAlarmTone(freq, duration, volume) {
+  if (!connected) return;
+  let script;
+  if (alarmState.lastSentVolume !== volume) {
+    script = `cyberpi.audio.set_vol(${volume});cyberpi.audio.play_tone(${freq}, ${duration})`;
+    alarmState.lastSentVolume = volume;
+    alarmState.volumeChanged = true;
+  } else {
+    script = `cyberpi.audio.play_tone(${freq}, ${duration})`;
+  }
+  alarmState.outputStarted = true;
+  sendScript(script, 0);
+}
+
+function silenceAlarmOutput() {
+  if (alarmState.timer) { clearTimeout(alarmState.timer); alarmState.timer = null; }
+  alarmState.redSecond = false;
+  if (!alarmState.outputStarted) {
+    alarmState.lastSentVolume = null;
+    return;
+  }
+  alarmState.outputStarted = false;
+  const restore = alarmState.volumeChanged;
+  alarmState.volumeChanged = false;
+  alarmState.lastSentVolume = null;
+  if (!connected) return;
+  let script = "cyberpi.audio.stop()";
+  if (restore) script += `;cyberpi.audio.set_vol(${alarmState.savedVolume})`;
+  sendScript(script, 0);
+}
+
+function stopDistanceAlarm() {
+  if (alarmState.timer) { clearTimeout(alarmState.timer); alarmState.timer = null; }
+  alarmState.zone = null;
+  alarmState.redSecond = false;
+  silenceAlarmOutput();
+}
+
+function scheduleAlarmTick(delay) {
+  if (alarmState.timer) clearTimeout(alarmState.timer);
+  alarmState.timer = setTimeout(alarmTick, delay);
+}
+
+function alarmTick() {
+  alarmState.timer = null;
+  if (!alarmState.enabled || !connected || activeTab !== "control" || document.hidden || !alarmState.zone) return;
+  const cm = alarmState.cm;
+  if (alarmState.zone === "orange") {
+    alarmState.redSecond = false;
+    sendAlarmTone(ALARM_ORANGE_FREQ, ALARM_ORANGE_TONE_S, orangeAlarmVolume(cm));
+    scheduleAlarmTick(orangeAlarmInterval(cm));
+  } else if (alarmState.zone === "red") {
+    sendAlarmTone(ALARM_RED_FREQ, ALARM_RED_TONE_S, redAlarmVolume(cm));
+    if (!alarmState.redSecond) {
+      alarmState.redSecond = true;
+      scheduleAlarmTick(ALARM_RED_GAP_MS);
+    } else {
+      alarmState.redSecond = false;
+      scheduleAlarmTick(Math.max(120, redAlarmCycle(cm) - ALARM_RED_GAP_MS));
+    }
+  }
+}
+
+function updateDistanceAlarm(cm, zone) {
+  const allowed = alarmState.enabled && connected && activeTab === "control" && !document.hidden;
+  if (!allowed || !zone) {
+    if (alarmState.zone !== null || alarmState.outputStarted || alarmState.timer) stopDistanceAlarm();
+    return;
+  }
+  alarmState.cm = cm;
+  if (alarmState.zone !== zone) {
+    if (alarmState.timer) { clearTimeout(alarmState.timer); alarmState.timer = null; }
+    alarmState.zone = zone;
+    alarmState.redSecond = false;
+    alarmTick();
+  }
+}
+
+function buildDistanceScreenScript(info) {
+  return "cyberpi.console.clear();cyberpi.console.set_font(24);" +
+    `cyberpi.console.println(${JSON.stringify(info.screenValue)});` +
+    "cyberpi.console.set_font(16);" +
+    `cyberpi.console.println(${JSON.stringify(info.screenStatus)})`;
+}
+
+function sendDistanceScreenNow(sig, script) {
+  if (screenState.timer) { clearTimeout(screenState.timer); screenState.timer = null; }
+  screenState.pending = null;
+  if (!connected || !screenState.enabled || !distanceFresh) return;
+  sendScript(script, 0);
+  screenState.lastSig = sig;
+  screenState.lastSentAt = performance.now();
+  screenState.hasContent = true;
+}
+
+function flushDistanceScreen() {
+  screenState.timer = null;
+  const pending = screenState.pending;
+  if (!pending) return;
+  if (!connected || !screenState.enabled || !distanceFresh) {
+    screenState.pending = null;
+    return;
+  }
+  sendDistanceScreenNow(pending.sig, pending.script);
+}
+
+function updateDistanceScreen(info) {
+  if (!screenState.enabled || !connected || !distanceFresh) return;
+  const sig = `${info.screenValue}|${info.screenStatus}`;
+  if (sig === screenState.lastSig) {
+    if (screenState.pending) {
+      screenState.pending = null;
+      if (screenState.timer) { clearTimeout(screenState.timer); screenState.timer = null; }
+    }
+    return;
+  }
+  if (screenState.pending && screenState.pending.sig === sig) return;
+  const script = buildDistanceScreenScript(info);
+  const wait = Math.max(0, DISTANCE_SCREEN_MIN_MS - (performance.now() - screenState.lastSentAt));
+  if (wait <= 0) {
+    sendDistanceScreenNow(sig, script);
+  } else {
+    screenState.pending = { sig, script };
+    if (!screenState.timer) screenState.timer = setTimeout(flushDistanceScreen, wait);
+  }
+}
+
+function clearDistanceScreen() {
+  if (screenState.timer) { clearTimeout(screenState.timer); screenState.timer = null; }
+  screenState.pending = null;
+  screenState.lastSig = "";
+  if (!screenState.hasContent) return;
+  screenState.hasContent = false;
+  if (connected) sendScript("cyberpi.console.clear()", 0);
+}
+
+function syncDistanceToggles() {
+  distanceAlarmBtn.textContent = alarmState.enabled ? "🔊 Alarm on" : "🔇 Alarm off";
+  distanceAlarmBtn.setAttribute("aria-pressed", alarmState.enabled ? "true" : "false");
+  distanceScreenBtn.textContent = screenState.enabled ? "📺 Screen on" : "📺 Screen off";
+  distanceScreenBtn.setAttribute("aria-pressed", screenState.enabled ? "true" : "false");
+}
+
+function setDistanceAlarmEnabled(enabled) {
+  alarmState.enabled = !!enabled;
+  syncDistanceToggles();
+  log("Distance alarm " + (alarmState.enabled ? "on" : "off"));
+  if (!alarmState.enabled) {
+    stopDistanceAlarm();
+  } else if (connected && activeTab === "control" && !document.hidden &&
+             distanceFresh && lastDistanceInfo && lastDistanceInfo.alarmZone) {
+    updateDistanceAlarm(lastDistanceCm, lastDistanceInfo.alarmZone);
+  }
+}
+
+function setDistanceScreenEnabled(enabled) {
+  screenState.enabled = !!enabled;
+  syncDistanceToggles();
+  log("CyberPi screen mirror " + (screenState.enabled ? "on" : "off"));
+  if (!screenState.enabled) {
+    clearDistanceScreen();
+  } else if (connected && activeTab === "control" && !document.hidden &&
+             distanceFresh && lastDistanceInfo) {
+    updateDistanceScreen(lastDistanceInfo);
+  }
+}
+
+async function readRobotVolume() {
+  try {
+    const { value, ms } = await queryValue("cyberpi.audio.get_vol()", 1500);
+    const vol = Number(value);
+    if (Number.isFinite(vol)) {
+      alarmState.savedVolume = clampValue(Math.round(vol), 0, 100);
+      log(`Robot volume: ${alarmState.savedVolume}% (${ms.toFixed(0)} ms RTT)`);
+    }
+  } catch (err) {
+    log("Volume read failed: " + (err && err.message ? err.message : err) + " — will restore to 50%", "log-err");
+  }
+}
+
+function renderDistance(cm) {
+  const safeCm = Math.max(0, cm);
+  const info = classifyDistance(safeCm);
+  distanceHasReading = true;
+  distanceFresh = true;
+  lastDistanceCm = safeCm;
+  lastDistanceInfo = info;
+  distanceCardEl.classList.remove("stale");
+  setDistanceUi(info.valueText, info.stateText, info.stateClass, info.color, info.fillPct, info.ariaNow);
+  updateDistanceAlarm(safeCm, info.alarmZone);
+  updateDistanceScreen(info);
+}
+
+function markDistanceStale() {
+  distanceFresh = false;
+  lastDistanceCm = null;
+  lastDistanceInfo = null;
+  stopDistanceAlarm();
+  distanceCardEl.classList.add("stale");
+  if (distanceHasReading) {
+    distanceStateEl.textContent = "Stale";
+    distanceStateEl.className = "pill distance-state error";
+  } else {
+    setDistanceUi("—", "No sensor reading", "error", "#dc2626", 0, null);
+  }
+}
+
+function stopDistancePolling() {
+  distanceToken++;
+  if (distanceTimer) { clearTimeout(distanceTimer); distanceTimer = null; }
+  distanceFailures = 0;
+  distanceErrorLogged = false;
+  distanceFresh = false;
+  lastDistanceCm = null;
+  lastDistanceInfo = null;
+  stopDistanceAlarm();
+}
+
+function pauseDistanceMonitoring() {
+  stopDistancePolling();
+  clearDistanceScreen();
+}
+
+function startDistancePolling() {
+  stopDistancePolling();
+  if (!connected || activeTab !== "control" || document.hidden) return;
+  if (screenState.timer) { clearTimeout(screenState.timer); screenState.timer = null; }
+  screenState.pending = null;
+  screenState.lastSig = "";
+  distanceCardEl.classList.remove("stale");
+  setDistanceUi("…", "Reading distance", "", "var(--muted)", 0, null);
+  const token = distanceToken;
+  const tick = async () => {
+    if (token !== distanceToken || !connected || activeTab !== "control" || document.hidden) return;
+    try {
+      const { value } = await queryValue(
+        `cyberpi.ultrasonic2.get(${ULTRASONIC_INDEX})`,
+        DISTANCE_TIMEOUT_MS
+      );
+      if (token !== distanceToken || !connected || activeTab !== "control" || document.hidden) return;
+      const cm = typeof value === "number" ? value : Number(value);
+      if (!Number.isFinite(cm)) throw new Error("non-numeric reading: " + JSON.stringify(value));
+      distanceFailures = 0;
+      distanceErrorLogged = false;
+      renderDistance(cm);
+    } catch (err) {
+      if (token !== distanceToken || !connected || activeTab !== "control" || document.hidden) return;
+      distanceFailures++;
+      if (!distanceErrorLogged) {
+        log("Distance read failed: " + (err && err.message ? err.message : err), "log-err");
+        distanceErrorLogged = true;
+      }
+      markDistanceStale();
+    }
+    if (token !== distanceToken || !connected || activeTab !== "control" || document.hidden) return;
+    const delay = distanceFailures > 0 ? DISTANCE_FAIL_POLL_MS : DISTANCE_POLL_MS;
+    distanceTimer = setTimeout(tick, delay);
+  };
+  tick();
 }
 
 // ---------------------------------------------------------------------------
@@ -1427,6 +1972,12 @@ $("pingBtn").addEventListener("click", ping);
 $("selftestBtn").addEventListener("click", selfTest);
 $("ledOffBtn").addEventListener("click", ledOff);
 $("beepBtn").addEventListener("click", beep);
+$("distanceAlarmBtn").addEventListener("click", () => {
+  setDistanceAlarmEnabled(!alarmState.enabled);
+});
+$("distanceScreenBtn").addEventListener("click", () => {
+  setDistanceScreenEnabled(!screenState.enabled);
+});
 $("textBtn").addEventListener("click", () => {
   const t = $("textInput").value;
   if (t) sendText(t);
@@ -1455,7 +2006,8 @@ $("downloadLogBtn").addEventListener("click", () => {
 // ---------------------------------------------------------------------------
 let activeTab = "control";
 function selectTab(name) {
-  if (name !== "control" && activeTab === "control") stopDriving(false);
+  const prev = activeTab;
+  if (name !== "control" && prev === "control") stopDriving(false);
   activeTab = name;
   document.querySelectorAll(".tab").forEach(btn => {
     const selected = btn.dataset.tab === name;
@@ -1464,6 +2016,13 @@ function selectTab(name) {
   });
   $("panelControl").hidden = name !== "control";
   $("panelSystem").hidden = name !== "system";
+  if (prev !== name) {
+    if (name === "control") {
+      if (connected) startDistancePolling();
+    } else {
+      pauseDistanceMonitoring();
+    }
+  }
 }
 document.querySelectorAll(".tab").forEach(btn => {
   btn.addEventListener("click", () => selectTab(btn.dataset.tab));
@@ -1489,12 +2048,18 @@ if ("ResizeObserver" in window) new ResizeObserver(syncTopbarHeight).observe(top
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) {
     if (connected) stopDriving(true);
+    pauseDistanceMonitoring();
   } else if (connected) {
     requestWakeLock();
+    if (activeTab === "control") startDistancePolling();
   }
 });
-window.addEventListener("pagehide", () => { if (connected) stopDriving(true); });
-window.addEventListener("beforeunload", () => { if (connected) stopDriving(true); });
+function handlePageExit() {
+  if (connected) stopDriving(true);
+  pauseDistanceMonitoring();
+}
+window.addEventListener("pagehide", handlePageExit);
+window.addEventListener("beforeunload", handlePageExit);
 if (navigator.bluetooth && navigator.bluetooth.addEventListener) {
   navigator.bluetooth.addEventListener("availabilitychanged", e => {
     log("Bluetooth adapter availability: " + e.value, e.value ? "log-ok" : "log-err");
@@ -1506,6 +2071,8 @@ log("mBot2 BLE spike ready. Use Chrome on Android (HTTPS or localhost).");
 log("Connect first, verify battery, then test with wheels lifted.");
 setConnectedUi(false);
 setBattery(null);
+resetDistanceUi("Connect to read");
+syncDistanceToggles();
 
 // Expose internals for quick console debugging on the phone (chrome://inspect).
 window.mbotSpike = { scriptFrame, F3Parser, query, queryValue, sendScript, raw: () => ({ device, gatt, writeChar, notifyChar }) };
