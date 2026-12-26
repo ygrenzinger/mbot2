@@ -339,8 +339,8 @@
       <button id="tabSystem" class="tab" role="tab" aria-selected="false" aria-controls="panelSystem" data-tab="system">System</button>
     </div>
     <div class="actions">
-      <button id="connectBtn" class="primary">Connect</button>
-      <button id="disconnectBtn" disabled>Disconnect</button>
+      <button id="connectBtn" class="primary">🔌 Connect</button>
+      <button id="disconnectBtn" disabled hidden>🔌 Disconnect</button>
     </div>
   </div>
 </header>
@@ -568,6 +568,8 @@ function setStatus(state, text) {
 function setConnectedUi(connected) {
   $("connectBtn").disabled = connected;
   $("disconnectBtn").disabled = !connected;
+  $("connectBtn").hidden = connected;
+  $("disconnectBtn").hidden = !connected;
   $("stopBtn").disabled = !connected;
   $("batteryBtn").disabled = !connected;
   $("pingBtn").disabled = !connected;
