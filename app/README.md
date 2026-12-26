@@ -18,8 +18,7 @@ Web Bluetooth needs HTTPS **or** `http://localhost`. Two easy options from this 
    - Open `http://localhost:8000/mbot2-control.html` in **Chrome** on the phone.
      (`cyberpi_ble`/`repl_run` note: use whichever host tools are available; this
      does not need the Android SDK beyond `adb`.)
-2. Any static HTTPS host (GitHub Pages, local tunnel, etc.) — upload the single
-   HTML file.
+2. Any static HTTPS host (GitHub Pages, local tunnel, etc.) — serve the complete app directory including its JavaScript modules and CSS.
 
 Close mBlock, the Makeblock phone app, and Mac BLE tools first: **one BLE central
 at a time**.
@@ -82,3 +81,20 @@ three-byte script `1+1` as:
 
 These bytes are consistent with `SPEC.md` §4.1 and can be used in encoder unit
 tests. Confirm the exchange on your device with `./cyberpi_ble "1+1"`.
+
+## Architecture and tests
+
+Serve this directory as a unit. The HTML loads main.js using native ES modules.
+There is no build or dependency installation step. Run `node --test` from
+`app/` with Node 24 or newer. Tests use simulated transport, robot and timers.
+
+- `main.js` constructs a fresh Bluetooth transport, session and robot per connection.
+- `robot/` owns GATT, frame serialization, queries, command generation and diagnostics.
+- `core/` contains pure motion, tilt, distance and alarm calculations.
+- `application/` manages readiness, driving, polling and robot output. Subscribe
+  to controller snapshots for updates. Call activity(visible, controlSelected)
+  when the page or selected panel changes.
+- `ui/` binds browser events, renders the snapshots and manages the wake lock.
+
+STOP discards queued drive frames and runs after the active frame. A lost
+Bluetooth link can still leave the robot moving. Keep wheels lifted for testing.

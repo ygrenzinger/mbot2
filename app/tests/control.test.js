@@ -1,0 +1,177 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createController } from "../application/controller.js";
+import { wheels, tiltVector } from "../core/motion.js";
+import { classifyDistance, orangeAlarmInterval } from "../core/distance.js";
+import { distancePresentation } from "../ui/distance.js";
+import { createRobot } from "../robot/cyberpi-robot.js";
+import { createSession } from "../robot/session.js";
+import { scriptFrame, F3Parser } from "../robot/protocol.js";
+
+test("wheel normalization and orientation smoothing", () => {
+  assert.deepEqual(wheels({ x: 1, y: 1 }, 100), {
+    left: 100,
+    right: 14.3,
+    active: true,
+  });
+  assert.deepEqual(
+    tiltVector({ baseBeta: 0, baseGamma: 0, x: 0, y: 0 }, -30, 2, 0),
+    { x: 0, y: 0.25 },
+  );
+});
+test("distance boundaries, labels and alarm cadence", () => {
+  assert.deepEqual(
+    [4, 5, 20, 21, 60, 61, 300].map(
+      (cm) => distancePresentation(classifyDistance(cm)).stateClass,
+    ),
+    ["too-close", "near", "near", "caution", "caution", "clear", "out"],
+  );
+  assert.equal(orangeAlarmInterval(5), 400);
+});
+test("fragmented and corrupted frames", () => {
+  const parser = new F3Parser();
+  const frame = scriptFrame("é", 513, 1);
+  assert.deepEqual(parser.feed(frame.slice(0, 5)), []);
+  assert.equal(parser.feed(frame.slice(5))[0].raw, "é");
+  frame[10] ^= 1;
+  assert.deepEqual(parser.feed(frame), []);
+});
+async function fakeLink() {
+  const sent = [];
+  let receive, delay;
+  const session = createSession(
+    {
+      connect(data) {
+        receive = data;
+      },
+      disconnect() {},
+      write(bytes) {
+        if (bytes[4] === 40) sent.push(new F3Parser().feed(bytes)[0]);
+        return delay;
+      },
+    },
+    undefined,
+    undefined,
+    () => {},
+  );
+  await session.open();
+  return {
+    session,
+    sent,
+    receive,
+    block(p) {
+      delay = p;
+    },
+  };
+}
+test("out of order replies, timeout and teardown", async () => {
+  const { session, receive } = await fakeLink();
+  const one = session.query("a"),
+    two = session.query("b");
+  receive(scriptFrame("B", 2, 1));
+  receive(scriptFrame("A", 1, 1));
+  assert.deepEqual(await Promise.all([one, two]), ["A", "B"]);
+  await assert.rejects(session.query("c", 1), /timeout/);
+  const pending = session.query("d");
+  session.close();
+  await assert.rejects(pending, /disconnected/);
+});
+test("stop precedes telemetry and cancels unsent motion", async () => {
+  const { session, sent, block } = await fakeLink();
+  const robot = createRobot(session);
+  await robot.drive({ left: 30, right: 10 });
+  const gate = Promise.withResolvers();
+  block(gate.promise);
+  const tasks = [
+    robot.beep(),
+    robot.ledOff(),
+    robot.drive({ left: 10, right: 30 }),
+    robot.stop(),
+  ];
+  gate.resolve();
+  await Promise.all(tasks);
+  assert.deepEqual(
+    sent.map((x) => x.raw),
+    [
+      "cyberpi.mbot2.drive_speed(-10, 30)",
+      "cyberpi.audio.play('prompt-tone')",
+      "cyberpi.mbot2.EM_stop('all')",
+      "cyberpi.led.off('all')",
+    ],
+  );
+});
+function fixture(t) {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
+  const events = [];
+  const robot = {
+    connect: async () => ({ battery: 60 }),
+    getVolume: async () => 35,
+    getDistance: async () => 12,
+    setModule() {},
+    disconnect() {},
+  };
+  for (const key of [
+    "drive",
+    "stop",
+    "tone",
+    "silence",
+    "showDistance",
+    "clearScreen",
+  ])
+    robot[key] = async () => {
+      events.push(key);
+    };
+  const controller = createController(() => robot, undefined, {
+    now: Date.now,
+    setInterval,
+    clearInterval,
+    setTimeout,
+    clearTimeout,
+  });
+  let state;
+  controller.subscribe((s) => (state = s));
+  return { controller, events, robot, state: () => state };
+}
+for (const reason of ["release", "hidden", "stall", "tab"]) {
+  test("driving stops on " + reason, async (t) => {
+    const { controller: c, events } = fixture(t);
+    await c.connect();
+    c.update("tilt", { x: 0, y: 1 });
+    assert.ok(events.includes("drive"));
+    if (reason === "release") c.release();
+    else if (reason === "stall") t.mock.timers.tick(400);
+    else c.activity(reason !== "hidden", reason !== "tab");
+    assert.ok(events.includes("stop"));
+    const count = events.length;
+    t.mock.timers.tick(200);
+    assert.ok(!events.slice(count).includes("drive"));
+  });
+}
+test("sensor failure silences alarm and marks stale", async (t) => {
+  const { controller: c, events, robot, state } = fixture(t);
+  await c.connect();
+  assert.ok(events.includes("tone"));
+  robot.getDistance = async () => {
+    throw Error("offline");
+  };
+  t.mock.timers.tick(250);
+  await Promise.resolve();
+  assert.equal(state().distance.status, "stale");
+  assert.ok(events.includes("silence"));
+});
+test("no motion during initialization, late sensor result ignored across reconnect", async (t) => {
+  const { controller: c, robot, state, events } = fixture(t);
+  const gate = Promise.withResolvers();
+  robot.getDistance = () => gate.promise;
+  const connecting = c.connect();
+  c.update("stick", { x: 1, y: 0 });
+  assert.deepEqual(events, []);
+  await connecting;
+  c.linkLost();
+  robot.getDistance = async () => 70;
+  await c.connect();
+  gate.resolve(3);
+  await Promise.resolve();
+  assert.equal(state().distance.info.cm, 70);
+  assert.ok(!events.includes("tone"));
+});
