@@ -101,6 +101,12 @@
     font-size: 13px;
     white-space: nowrap;
   }
+  .actions button.stop-top {
+    min-width: 44px;
+    padding: 0 10px;
+    font-size: 18px;
+    line-height: 1;
+  }
   @media (max-width: 380px) {
     .actions button { padding: 7px 8px; font-size: 12px; }
     .tab { padding: 6px 10px; font-size: 13px; }
@@ -185,12 +191,12 @@
   /* 360 touch stick / drive */
   .drive-grid {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
-      "stick stop"
-      "speed speed";
+      "stick"
+      "speed";
     gap: 10px 14px;
-    align-items: stretch;
+    align-items: center;
   }
   .stick {
     grid-area: stick;
@@ -239,14 +245,6 @@
     box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.25), 0 3px 10px rgba(0, 0, 0, 0.5);
   }
   .stick:not(.active) .stick-knob { transition: transform 0.12s ease-out; }
-  .stop-btn {
-    grid-area: stop;
-    width: 100%;
-    height: 100%;
-    min-height: 64px;
-    font-size: 22px;
-    letter-spacing: 1px;
-  }
   .speed-row {
     grid-area: speed;
     display: grid;
@@ -258,10 +256,8 @@
   input[type=range] { width: 100%; min-width: 0; margin: 0; accent-color: var(--accent); height: 32px; }
   @media (min-width: 520px) {
     .drive-grid {
-      grid-template-areas:
-        "stick stop"
-        "stick speed";
-      grid-template-rows: minmax(64px, 1fr) auto;
+      grid-template-columns: auto minmax(0, 1fr);
+      grid-template-areas: "stick speed";
     }
   }
   input[type=text] {
@@ -365,6 +361,7 @@
       <button id="tabSystem" class="tab" role="tab" aria-selected="false" aria-controls="panelSystem" data-tab="system">System</button>
     </div>
     <div class="actions">
+      <button id="stopTopBtn" class="danger stop-top" disabled aria-label="Stop" title="Stop">🛑</button>
       <button id="connectBtn" class="primary">🔌 Connect</button>
       <button id="disconnectBtn" disabled hidden>🔌 Disconnect</button>
     </div>
@@ -390,7 +387,6 @@
           </div>
           <div class="stick-knob" id="stickKnob"></div>
         </div>
-        <button id="stopBtn" class="danger stop-btn" disabled>STOP</button>
         <div class="speed-row">
           <label class="small" for="speedSlider">Speed</label>
           <input id="speedSlider" type="range" min="20" max="160" step="10" value="80">
@@ -594,7 +590,7 @@ function setConnectedUi(connected) {
   $("disconnectBtn").disabled = !connected;
   $("connectBtn").hidden = connected;
   $("disconnectBtn").hidden = !connected;
-  $("stopBtn").disabled = !connected;
+  $("stopTopBtn").disabled = !connected;
   $("batteryBtn").disabled = !connected;
   $("pingBtn").disabled = !connected;
   $("selftestBtn").disabled = !connected;
@@ -1015,6 +1011,20 @@ function stopDriving(silent) {
   rateTextEl.textContent = "";
 }
 
+function emergencyStop() {
+  if (driveTimer) { clearInterval(driveTimer); driveTimer = null; }
+  resetStick();
+  rateTextEl.textContent = "";
+  if (!connected) return;
+  lastStopSent = true;
+  txBusy = false;
+  const script = buildStopScript();
+  log("TX emergency stop: " + script, "log-tx");
+  // Always force-send, bypassing lastStopSent: BLE writes are unacknowledged,
+  // so a prior stop frame may have been dropped.
+  sendScript(script, 0);
+}
+
 function onStickPointerDown(event) {
   if (!connected || stickState.pointerId !== null) return;
   event.preventDefault();
@@ -1124,7 +1134,7 @@ async function selfTest() {
 // ---------------------------------------------------------------------------
 $("connectBtn").addEventListener("click", connect);
 $("disconnectBtn").addEventListener("click", disconnect);
-$("stopBtn").addEventListener("click", () => { stopDriving(false); log("STOP pressed"); });
+$("stopTopBtn").addEventListener("click", () => { emergencyStop(); log("EMERGENCY STOP pressed"); });
 $("batteryBtn").addEventListener("click", readBattery);
 $("pingBtn").addEventListener("click", ping);
 $("selftestBtn").addEventListener("click", selfTest);
