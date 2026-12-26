@@ -1,0 +1,5 @@
+[16:40:44] watching for 600s
+  serial ports: none
+  usb devices : none
+  usb-c ports : Port-USB-C@1: detect=No plugs=5 connect="None" orient=0; Port-USB-C@2: detect=No plugs=16 connect="None" orient=0
+[16:50:44] done
