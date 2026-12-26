@@ -888,7 +888,9 @@ function modCall(mod, fn, args) {
 }
 
 function buildDriveScript(leftRpm, rightRpm) {
-  return modCall($("moduleSel").value, "drive_speed", `${leftRpm}, ${rightRpm}`);
+  // Empirical wiring for this unit: EM1 channel drives physical right (inverted),
+  // EM2 channel drives physical left, so drive_speed(-right, left).
+  return modCall($("moduleSel").value, "drive_speed", `${-rightRpm}, ${leftRpm}`);
 }
 
 function buildStopScript() {
