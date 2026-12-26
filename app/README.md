@@ -44,6 +44,12 @@ at a time**.
   names, downloadable log.
 - Drive module selector: `cyberpi.mbot2` (default) or `import mbot2;` form, so
   the exact working command can be confirmed on-device.
+- Hold-to-drive **Tilt** button left of the pad as a second control method:
+  press and hold to arm `deviceorientation`, calibrates neutral at press-down,
+  maps forward/back + left/right tilt with deadzone/smoothing, and stops on
+  release, sensor stall (~300 ms), tab hide, or disconnect. Orientation changes
+  while held trigger a fresh neutral calibration; touch and tilt cannot be
+  active simultaneously.
 
 ## Test procedure (robot wheels lifted first)
 
@@ -56,6 +62,9 @@ at a time**.
 3. Hold D-pad buttons; check direction/sign conventions (`left = y+x`,
    `right = y-x`), confirm stop on release, watch `TX ≈ 15 Hz` and max gap.
    Confirm the robot stops when tapping **STOP**.
+   Then press and hold **Tilt** (wheels lifted), tilt forward/back and
+   left/right, and verify it stops on release. Permission prompt (if any)
+   appears on first press; verbose hex logs calibration and tilt samples.
 4. Background the tab / lock screen / walk out of range while driving (wheels
    lifted!): note whether the robot stops and what the log shows. This is the
    open watchdog question (plan milestone 6); a page cannot send a stop once the

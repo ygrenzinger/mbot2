@@ -182,7 +182,7 @@
     font-size: 13px;
   }
 
-  /* Control tab layout: empty slot on the left, drive pad on the right */
+  /* Control tab layout: tilt button on the left, drive pad on the right */
   .control-grid {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
@@ -192,7 +192,51 @@
     align-items: stretch;
   }
   .control-grid .warn { grid-area: warn; }
-  .control-slot { grid-area: slot; }
+  .control-slot {
+    grid-area: slot;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    align-items: stretch;
+    justify-content: center;
+    min-width: 0;
+  }
+  .tilt-btn {
+    flex: 1 1 auto;
+    width: 100%;
+    min-height: calc(var(--stick-size) * 0.62);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 12px 8px;
+    border-radius: 14px;
+    background: radial-gradient(circle at 50% 35%, #26313d, var(--panel2) 75%);
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+  .tilt-btn.active {
+    border-color: var(--accent);
+    color: #fff;
+    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.25), inset 0 2px 10px rgba(0, 0, 0, 0.35);
+  }
+  .tilt-icon { font-size: clamp(28px, 9vw, 44px); line-height: 1; pointer-events: none; }
+  .tilt-title { font-size: 15px; font-weight: 700; line-height: 1.1; pointer-events: none; }
+  .tilt-sub { font-size: 11px; color: var(--muted); line-height: 1.1; pointer-events: none; }
+  .tilt-btn.active .tilt-sub { color: #bfdbfe; }
+  .tilt-status {
+    min-height: 2.5em;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    line-height: 1.2;
+  }
+  .tilt-status[data-state="active"] { color: #86efac; }
+  .tilt-status[data-state="error"] { color: #fca5a5; }
   .drive-card {
     grid-area: drive;
     justify-self: end;
@@ -387,8 +431,16 @@
       Close mBlock / phone apps / Mac BLE tools first (only one BLE central at a time).
     </div>
 
-    <!-- Reserved empty panel on the left of the drive pad; will be reused later. -->
-    <div class="card control-slot" id="controlSlot" aria-hidden="true"></div>
+    <!-- Hold-to-drive phone tilt control (second way to drive besides the touch pad). -->
+    <div class="card control-slot" id="controlSlot">
+      <button id="tiltBtn" class="tilt-btn" type="button" disabled
+              aria-label="Hold to drive with phone tilt">
+        <span class="tilt-icon" aria-hidden="true">📱</span>
+        <span class="tilt-title">Tilt</span>
+        <span class="tilt-sub">Press &amp; hold</span>
+      </button>
+      <div id="tiltStatus" class="tilt-status small" aria-live="polite">Connect first</div>
+    </div>
 
     <div class="card drive-card">
       <div class="drive-grid">
@@ -611,7 +663,9 @@ function setConnectedUi(connected) {
   $("beepBtn").disabled = !connected;
   $("ledOffBtn").disabled = !connected;
   $("textBtn").disabled = !connected;
+  $("tiltBtn").disabled = !connected || !tiltAvailable;
   document.querySelectorAll(".swatch").forEach(b => { b.disabled = !connected; });
+  syncTiltIdleUi();
 }
 
 function setBattery(value) {
@@ -881,13 +935,37 @@ function releaseWakeLock() {
 }
 
 // ---------------------------------------------------------------------------
-// Driving: 360 touch stick -> skid-steer mixing -> ~15 Hz mode-0 frames
+// Driving: 360 touch stick OR hold-to-drive phone tilt -> skid-steer mixing
+// -> ~15 Hz mode-0 frames
 // ---------------------------------------------------------------------------
 const TURN_GAIN = 0.75;      // slightly reduce pivot turn speed vs forward/back
 const STICK_DEADZONE = 0.12; // fraction of stick radius
+const TILT_DEADZONE_DEG = 4; // neutral angular deadzone
+const TILT_FULL_DEG = 28;    // tilt from neutral for full stick deflection
+const TILT_SMOOTHING = 0.25; // EMA factor per orientation event
+const TILT_STALE_MS = 300;   // stop if no orientation event for this long
+const TILT_FIRST_EVENT_MS = 1200;
+const tiltAvailable = typeof window.DeviceOrientationEvent !== "undefined" && window.isSecureContext;
 const stickEl = $("stick");
 const stickKnob = $("stickKnob");
+const tiltBtn = $("tiltBtn");
+const tiltStatusEl = $("tiltStatus");
 const stickState = { pointerId: null, x: 0, y: 0 }; // x: right+, y: forward+
+const tiltState = {
+  pointerId: null,      // non-null only while Tilt button is held
+  listening: false,
+  watchdogTimer: null,
+  calibrated: false,
+  baseBeta: 0,
+  baseGamma: 0,
+  screenAngle: 0,
+  listenStartAt: 0,
+  lastEventAt: 0,
+  lastStatusAt: 0,
+  lastLogAt: 0,
+  x: 0,
+  y: 0
+};
 let driveTimer = null;
 let lastStopSent = true;
 let driveStats = { start: 0, sent: 0, lastSent: 0, maxGap: 0 };
@@ -908,6 +986,7 @@ function buildStopScript() {
 }
 
 function currentDriveVector() {
+  if (tiltState.pointerId !== null) return { x: tiltState.x, y: tiltState.y };
   return { x: stickState.x, y: stickState.y };
 }
 
@@ -1013,6 +1092,7 @@ function resetStick() {
 function stopDriving(silent) {
   if (driveTimer) { clearInterval(driveTimer); driveTimer = null; }
   resetStick();
+  resetTilt();
   if (connected && !lastStopSent) {
     if (silent) {
       sendScript(buildStopScript(), 0);
@@ -1028,6 +1108,7 @@ function stopDriving(silent) {
 function emergencyStop() {
   if (driveTimer) { clearInterval(driveTimer); driveTimer = null; }
   resetStick();
+  resetTilt();
   rateTextEl.textContent = "";
   if (!connected) return;
   lastStopSent = true;
@@ -1040,7 +1121,7 @@ function emergencyStop() {
 }
 
 function onStickPointerDown(event) {
-  if (!connected || stickState.pointerId !== null) return;
+  if (!connected || stickState.pointerId !== null || tiltState.pointerId !== null) return;
   event.preventDefault();
   stickState.pointerId = event.pointerId;
   stickEl.classList.add("active");
@@ -1068,6 +1149,198 @@ stickEl.addEventListener("pointerup", onStickPointerEnd);
 stickEl.addEventListener("pointercancel", onStickPointerEnd);
 stickEl.addEventListener("lostpointercapture", onStickPointerEnd);
 stickEl.addEventListener("contextmenu", e => e.preventDefault());
+
+// ---------------------------------------------------------------------------
+// Tilt driving: hold the Tilt button while tilting the phone.
+// beta/gamma deltas from the press-down pose -> screen-aligned x/y -> stick.
+// ---------------------------------------------------------------------------
+function setTiltUi(state, text) {
+  tiltStatusEl.textContent = text;
+  tiltStatusEl.dataset.state = state;
+  tiltBtn.classList.toggle("active", state === "active" || state === "waiting");
+}
+
+function syncTiltIdleUi() {
+  if (!tiltAvailable) setTiltUi("error", "Tilt unavailable");
+  else if (!connected) setTiltUi("off", "Connect first");
+  else setTiltUi("idle", "Hold to drive");
+}
+
+function getScreenAngle() {
+  let angle = 0;
+  if (screen.orientation && typeof screen.orientation.angle === "number") {
+    angle = screen.orientation.angle;
+  } else if (typeof window.orientation === "number") {
+    angle = window.orientation;
+  }
+  return ((angle % 360) + 360) % 360;
+}
+
+function shapeTiltAxis(deg) {
+  const a = Math.abs(deg);
+  if (a <= TILT_DEADZONE_DEG) return 0;
+  const t = Math.min(1, (a - TILT_DEADZONE_DEG) / (TILT_FULL_DEG - TILT_DEADZONE_DEG));
+  return Math.sign(deg) * t;
+}
+
+function resetTilt() {
+  if (tiltState.watchdogTimer) {
+    clearInterval(tiltState.watchdogTimer);
+    tiltState.watchdogTimer = null;
+  }
+  if (tiltState.listening) {
+    window.removeEventListener("deviceorientation", onDeviceOrientation);
+    tiltState.listening = false;
+  }
+  const pid = tiltState.pointerId;
+  tiltState.pointerId = null;
+  tiltState.calibrated = false;
+  tiltState.x = 0;
+  tiltState.y = 0;
+  tiltState.lastEventAt = 0;
+  tiltState.listenStartAt = 0;
+  tiltState.lastStatusAt = 0;
+  tiltState.lastLogAt = 0;
+  tiltBtn.classList.remove("active");
+  if (pid !== null) {
+    try {
+      if (tiltBtn.hasPointerCapture && tiltBtn.hasPointerCapture(pid)) {
+        tiltBtn.releasePointerCapture(pid);
+      }
+    } catch {}
+  }
+  syncTiltIdleUi();
+}
+
+function failTilt(message) {
+  if (tiltState.pointerId === null) return;
+  log("Tilt stopped: " + message, "log-err");
+  stopDriving(false);
+  setTiltUi("error", message);
+}
+
+function onDeviceOrientation(event) {
+  if (tiltState.pointerId === null) return;
+  const beta = event.beta;
+  const gamma = event.gamma;
+  if (typeof beta !== "number" || typeof gamma !== "number" ||
+      !Number.isFinite(beta) || !Number.isFinite(gamma)) {
+    return;
+  }
+  const now = performance.now();
+  tiltState.lastEventAt = now;
+  const angle = getScreenAngle();
+
+  if (!tiltState.calibrated || angle !== tiltState.screenAngle) {
+    const orientationChanged = tiltState.calibrated;
+    tiltState.baseBeta = beta;
+    tiltState.baseGamma = gamma;
+    tiltState.screenAngle = angle;
+    tiltState.calibrated = true;
+    tiltState.x = 0;
+    tiltState.y = 0;
+    setTiltUi("active", "Hold & tilt");
+    log(`Tilt neutral calibrated at beta=${beta.toFixed(1)} gamma=${gamma.toFixed(1)} (screen ${angle}°)` +
+        (orientationChanged ? " — screen orientation changed" : ""), "log-ok");
+    return;
+  }
+
+  // Positive pitch: top edge lowered/away (push forward).
+  // Positive roll: right edge lowered (steer right).
+  const pitch = tiltState.baseBeta - beta;
+  const roll = gamma - tiltState.baseGamma;
+  const rad = angle * Math.PI / 180;
+  const screenX = roll * Math.cos(rad) - pitch * Math.sin(rad);
+  const screenY = roll * Math.sin(rad) + pitch * Math.cos(rad);
+  const targetX = shapeTiltAxis(screenX);
+  const targetY = shapeTiltAxis(screenY);
+  tiltState.x += (targetX - tiltState.x) * TILT_SMOOTHING;
+  tiltState.y += (targetY - tiltState.y) * TILT_SMOOTHING;
+  if (Math.abs(tiltState.x) < 0.002) tiltState.x = 0;
+  if (Math.abs(tiltState.y) < 0.002) tiltState.y = 0;
+
+  if (now - tiltState.lastStatusAt >= 100) {
+    tiltState.lastStatusAt = now;
+    const fx = (tiltState.x >= 0 ? "+" : "") + tiltState.x.toFixed(2);
+    const fy = (tiltState.y >= 0 ? "+" : "") + tiltState.y.toFixed(2);
+    setTiltUi("active", `x ${fx} · y ${fy}`);
+  }
+  if ($("verboseChk").checked && now - tiltState.lastLogAt >= 500) {
+    tiltState.lastLogAt = now;
+    log(`tilt beta=${beta.toFixed(1)} gamma=${gamma.toFixed(1)} -> x=${tiltState.x.toFixed(2)} y=${tiltState.y.toFixed(2)}`);
+  }
+}
+
+function startTiltListening(pointerId) {
+  if (tiltState.pointerId !== pointerId) return;
+  tiltState.listening = true;
+  tiltState.calibrated = false;
+  tiltState.listenStartAt = performance.now();
+  tiltState.lastEventAt = 0;
+  tiltState.lastStatusAt = 0;
+  tiltState.lastLogAt = 0;
+  window.addEventListener("deviceorientation", onDeviceOrientation);
+  startDriveLoop();
+  tiltState.watchdogTimer = setInterval(() => {
+    if (tiltState.pointerId !== pointerId) return;
+    const now = performance.now();
+    if (!tiltState.calibrated) {
+      if (now - tiltState.listenStartAt > TILT_FIRST_EVENT_MS) failTilt("No orientation data");
+    } else if (now - tiltState.lastEventAt > TILT_STALE_MS) {
+      failTilt("Sensor stalled");
+    }
+  }, 100);
+}
+
+function onTiltPointerDown(event) {
+  if (!connected || !tiltAvailable || stickState.pointerId !== null || tiltState.pointerId !== null) return;
+  event.preventDefault();
+  const pointerId = event.pointerId;
+  tiltState.pointerId = pointerId;
+  tiltState.calibrated = false;
+  tiltState.x = 0;
+  tiltState.y = 0;
+  tiltBtn.classList.add("active");
+  try { tiltBtn.setPointerCapture(pointerId); } catch {}
+  setTiltUi("waiting", "Waiting for sensor…");
+
+  const begin = () => {
+    if (tiltState.pointerId !== pointerId || !connected) return;
+    startTiltListening(pointerId);
+  };
+
+  if (typeof DeviceOrientationEvent.requestPermission === "function") {
+    let permission;
+    try {
+      permission = DeviceOrientationEvent.requestPermission();
+    } catch (err) {
+      failTilt("Permission failed");
+      log("Tilt permission error: " + (err && err.message ? err.message : err), "log-err");
+      return;
+    }
+    Promise.resolve(permission).then(result => {
+      if (tiltState.pointerId !== pointerId) return;
+      if (result !== "granted") { failTilt("Permission denied"); return; }
+      begin();
+    }).catch(err => {
+      if (tiltState.pointerId === pointerId) failTilt("Permission failed");
+      log("Tilt permission error: " + (err && err.message ? err.message : err), "log-err");
+    });
+  } else {
+    begin();
+  }
+}
+
+function onTiltPointerEnd(event) {
+  if (event.pointerId !== tiltState.pointerId) return;
+  stopDriving(false);
+}
+
+tiltBtn.addEventListener("pointerdown", onTiltPointerDown);
+tiltBtn.addEventListener("pointerup", onTiltPointerEnd);
+tiltBtn.addEventListener("pointercancel", onTiltPointerEnd);
+tiltBtn.addEventListener("lostpointercapture", onTiltPointerEnd);
+tiltBtn.addEventListener("contextmenu", e => e.preventDefault());
 
 // ---------------------------------------------------------------------------
 // Extras: LED, beep, console text
