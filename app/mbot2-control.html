@@ -182,10 +182,23 @@
     font-size: 13px;
   }
 
-  /* Control tab layout */
-  .control-grid { grid-template-areas: "warn" "drive" "extras"; }
+  /* Control tab layout: empty slot on the left, drive pad on the right */
+  .control-grid {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "warn warn"
+      "slot drive"
+      "extras extras";
+    align-items: stretch;
+  }
   .control-grid .warn { grid-area: warn; }
-  .drive-card { grid-area: drive; }
+  .control-slot { grid-area: slot; }
+  .drive-card {
+    grid-area: drive;
+    justify-self: end;
+    width: calc(var(--stick-size) + 24px);
+    max-width: 100%;
+  }
   .extras-card { grid-area: extras; }
 
   /* 360 touch stick / drive */
@@ -211,7 +224,7 @@
     user-select: none;
     -webkit-user-select: none;
     -webkit-touch-callout: none;
-    justify-self: start;
+    justify-self: end;
   }
   .stick-hints {
     position: absolute;
@@ -250,16 +263,10 @@
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
   }
   .speed-val { min-width: 48px; text-align: right; }
   input[type=range] { width: 100%; min-width: 0; margin: 0; accent-color: var(--accent); height: 32px; }
-  @media (min-width: 520px) {
-    .drive-grid {
-      grid-template-columns: auto minmax(0, 1fr);
-      grid-template-areas: "stick speed";
-    }
-  }
   input[type=text] {
     flex: 1;
     min-width: 0;
@@ -326,11 +333,15 @@
     .tabpanel { max-width: none; margin: 0; }
     .card { padding: 14px; }
     .control-grid {
-      grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+      grid-template-columns: minmax(0, 1fr) auto;
       grid-template-areas:
         "warn warn"
-        "drive extras";
-      align-items: start;
+        "slot drive"
+        "extras extras";
+      align-items: stretch;
+    }
+    .drive-card {
+      width: calc(var(--stick-size) + 28px);
     }
     .system-grid {
       grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
@@ -375,6 +386,9 @@
       Connects to the first device whose name starts with <code>Makeblock</code>.
       Close mBlock / phone apps / Mac BLE tools first (only one BLE central at a time).
     </div>
+
+    <!-- Reserved empty panel on the left of the drive pad; will be reused later. -->
+    <div class="card control-slot" id="controlSlot" aria-hidden="true"></div>
 
     <div class="card drive-card">
       <div class="drive-grid">
