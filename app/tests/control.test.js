@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createController } from "../application/controller.js";
 import { wheels, tiltVector } from "../core/motion.js";
-import { classifyDistance, orangeAlarmInterval } from "../core/distance.js";
+import { classifyDistance } from "../core/distance.js";
 import { distancePresentation } from "../ui/distance.js";
 import { createRobot } from "../robot/cyberpi-robot.js";
 import { createSession } from "../robot/session.js";
@@ -19,14 +19,13 @@ test("wheel normalization and orientation smoothing", () => {
     { x: 0, y: 0.25 },
   );
 });
-test("distance boundaries, labels and alarm cadence", () => {
+test("distance boundaries, labels", () => {
   assert.deepEqual(
-    [4, 5, 20, 21, 60, 61, 300].map(
+    [10, 11, 20, 21, 60, 61, 300].map(
       (cm) => distancePresentation(classifyDistance(cm)).stateClass,
     ),
     ["too-close", "near", "near", "caution", "caution", "clear", "out"],
   );
-  assert.equal(orangeAlarmInterval(5), 400);
 });
 test("fragmented and corrupted frames", () => {
   const parser = new F3Parser();
@@ -105,7 +104,7 @@ function fixture(t) {
   const events = [];
   const robot = {
     connect: async () => ({ battery: 60 }),
-    getVolume: async () => 35,
+    readAlarm: async () => 12,
     getDistance: async () => 12,
     setModule() {},
     disconnect() {},
@@ -113,8 +112,8 @@ function fixture(t) {
   for (const key of [
     "drive",
     "stop",
-    "tone",
-    "silence",
+    "startAlarm",
+    "stopAlarm",
     "showDistance",
     "clearScreen",
   ])
@@ -150,14 +149,16 @@ for (const reason of ["release", "hidden", "stall", "tab"]) {
 test("sensor failure silences alarm and marks stale", async (t) => {
   const { controller: c, events, robot, state } = fixture(t);
   await c.connect();
-  assert.ok(events.includes("tone"));
-  robot.getDistance = async () => {
+  assert.equal(state().alarm, false);
+  await c.toggleAlarm();
+  assert.ok(events.includes("startAlarm"));
+  robot.readAlarm = async () => {
     throw Error("offline");
   };
   t.mock.timers.tick(250);
   await Promise.resolve();
   assert.equal(state().distance.status, "stale");
-  assert.ok(events.includes("silence"));
+  assert.ok(events.includes("stopAlarm"));
 });
 test("no motion during initialization, late sensor result ignored across reconnect", async (t) => {
   const { controller: c, robot, state, events } = fixture(t);
@@ -173,5 +174,52 @@ test("no motion during initialization, late sensor result ignored across reconne
   gate.resolve(3);
   await Promise.resolve();
   assert.equal(state().distance.info.cm, 70);
-  assert.ok(!events.includes("tone"));
+  assert.ok(!events.includes("startAlarm"));
+});
+
+test("alarm requires opt-in and stops on pause and disconnect", async (t) => {
+  const { controller: c, state, events } = fixture(t);
+  await c.connect();
+  assert.equal(state().alarm, false);
+  await c.toggleAlarm();
+  assert.equal(state().alarm, true);
+  await c.toggleAlarm();
+  assert.equal(state().alarm, false);
+  await c.toggleAlarm();
+  c.activity(false, true);
+  assert.equal(state().alarm, false);
+  await Promise.resolve();
+  c.activity(true, true);
+  await c.toggleAlarm();
+  await c.disconnect();
+  await c.connect();
+  assert.equal(state().alarm, false);
+  assert.equal(events.filter((x) => x === "stopAlarm").length, 3);
+});
+test("duplicate clicks and late startup cannot revive a paused alarm", async (t) => {
+  const { controller: c, robot, state } = fixture(t);
+  const gate = Promise.withResolvers();
+  let starts = 0;
+  robot.startAlarm = () => {
+    starts++;
+    return gate.promise;
+  };
+  await c.connect();
+  const task = c.toggleAlarm();
+  await c.toggleAlarm();
+  assert.equal(starts, 1);
+  c.activity(true, false);
+  gate.resolve();
+  await task;
+  assert.equal(state().alarm, false);
+});
+test("unsupported worker leaves alarm off", async (t) => {
+  const { controller: c, robot, state } = fixture(t);
+  robot.startAlarm = async () => {
+    throw Error("unsupported");
+  };
+  await c.connect();
+  await c.toggleAlarm();
+  assert.equal(state().alarmPending, false);
+  assert.equal(state().alarm, false);
 });

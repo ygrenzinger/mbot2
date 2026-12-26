@@ -110,7 +110,12 @@ export function bind(controller) {
   }
 
   function syncDistanceToggles(state) {
-    distanceAlarmBtn.textContent = state.alarm ? "🔊 Alarm on" : "🔇 Alarm off";
+    distanceAlarmBtn.disabled = state.status !== "ready" || state.alarmPending;
+    distanceAlarmBtn.textContent = state.alarmPending
+      ? "Alarm…"
+      : state.alarm
+        ? "🔊 Alarm on"
+        : "🔇 Alarm off";
     distanceAlarmBtn.setAttribute(
       "aria-pressed",
       state.alarm ? "true" : "false",

@@ -90,7 +90,7 @@ There is no build or dependency installation step. Run `node --test` from
 
 - `main.js` constructs a fresh Bluetooth transport, session and robot per connection.
 - `robot/` owns GATT, frame serialization, queries, command generation and diagnostics.
-- `core/` contains pure motion, tilt, distance and alarm calculations.
+- `core/` contains pure motion, tilt and distance calculations.
 - `application/` manages readiness, driving, polling and robot output. Subscribe
   to controller snapshots for updates. Call activity(visible, controlSelected)
   when the page or selected panel changes.
@@ -98,3 +98,24 @@ There is no build or dependency installation step. Run `node --test` from
 
 STOP discards queued drive frames and runs after the active frame. A lost
 Bluetooth link can still leave the robot moving. Keep wheels lifted for testing.
+
+### Proximity alarm
+
+Alarm starts off on every connection. Press **Alarm** to load a temporary
+MicroPython thread into CyberPi RAM. The browser reads cached distance while
+the thread runs and polls the sonar directly otherwise. Screen works independently.
+Leaving Control, hiding the page or disconnecting stops the alarm. Lost heartbeats
+expire after three seconds. This watchdog only controls audio, never motors.
+
+The worker targets 50 ms samples. On approach it beeps every 800 ms at 60 cm,
+accelerates from 40 to 20 cm, double-beeps at 20 cm and holds a tone at 10 cm.
+Each threshold has 2 cm of hysteresis on retreat. Startup errors appear in the
+log and leave the alarm off. There is no browser audio fallback.
+
+Run `npm test` with Python 3 available. Stationary BLE testing with
+the app's generated commands via Bleak measured 23 worker samples in 1.438 s
+(16 Hz) while polling at 42 cm. Direct BLE reads typically took 90 ms plus
+the browser's 250 ms delay between reads (~3 Hz). Initial upload and compilation
+took about three seconds. Explicit stop and heartbeat expiry both restored
+volume to 30%. These measurements cover software sampling, not independent
+sonar refreshes or acoustic latency. Browser transport was not tested.

@@ -1,3 +1,4 @@
+import { alarmCommands } from "./alarm.js";
 function modCall(mod, fn, args) {
   if (mod === "mbot2") return `import mbot2;mbot2.${fn}(${args})`;
   return `${mod}.${fn}(${args})`;
@@ -110,24 +111,12 @@ export function createRobot(session, log = () => {}) {
     },
     disconnect: session.close,
     getBattery,
-    getVolume: () => read("cyberpi.audio.get_vol()", 1500),
+    ...alarmCommands(read),
     getDistance: () => read("cyberpi.ultrasonic2.get(1)", 1500),
     // EM1 is the inverted physical right wheel.
     drive: ({ left, right }) =>
       send(modCall(mod, "drive_speed", [-right, left].join(", ")), 0, "drive"),
     stop: () => send(modCall(mod, "EM_stop", "'all'"), 0, "stop"),
-    tone(freq, duration, volume) {
-      const prefix =
-        volume == null ? "" : "cyberpi.audio.set_vol(" + volume + ");";
-      return send(
-        prefix + "cyberpi.audio.play_tone(" + freq + ", " + duration + ")",
-      );
-    },
-    silence: (volume) =>
-      send(
-        "cyberpi.audio.stop()" +
-          (volume == null ? "" : ";cyberpi.audio.set_vol(" + volume + ")"),
-      ),
     showDistance: (info) => send(buildDistanceScreenScript(info)),
     clearScreen: () => send("cyberpi.console.clear()"),
     sendLed,

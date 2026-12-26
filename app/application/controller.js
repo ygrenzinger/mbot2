@@ -16,7 +16,8 @@ export function createController(factory, log = () => {}, clock = systemClock) {
     status: "disconnected",
     battery: null,
     name: "",
-    alarm: true,
+    alarm: false,
+    alarmPending: false,
     screen: true,
     distance: null,
     source: null,
@@ -42,6 +43,8 @@ export function createController(factory, log = () => {}, clock = systemClock) {
     old?.dispose();
     emit({
       status: "disconnected",
+      alarm: false,
+      alarmPending: false,
       battery: null,
       name: "",
       distance: null,
@@ -72,7 +75,7 @@ export function createController(factory, log = () => {}, clock = systemClock) {
     const drive = driveController(options);
     drive.setMaxRpm(rpm);
     const distance = distanceMonitor(options);
-    if (!state.alarm) distance.setDistanceAlarmEnabled(false);
+
     if (!state.screen) distance.setDistanceScreenEnabled(false);
     async function battery() {
       try {
@@ -113,15 +116,7 @@ export function createController(factory, log = () => {}, clock = systemClock) {
       current.setModule(mod);
       const info = await current.connect(() => lost(current));
       if (robot !== current) return;
-      let volume = 50;
-      try {
-        volume = await current.getVolume();
-      } catch {
-        log("Volume unavailable, using 50%", "log-err");
-      }
-      if (robot !== current) return;
       features = setup(current);
-      features.distance.setVolume(volume);
       emit({ ...info, status: "ready" });
       log("Handshake complete — GO, battery " + info.battery + "%", "log-ok");
       if (allowed()) features.distance.start();
@@ -175,8 +170,7 @@ export function createController(factory, log = () => {}, clock = systemClock) {
       if (robot) lost(robot);
     },
     toggleAlarm() {
-      emit({ alarm: !state.alarm });
-      features?.distance.setDistanceAlarmEnabled(state.alarm);
+      if (allowed()) return features.distance.toggleAlarm();
     },
     toggleScreen() {
       emit({ screen: !state.screen });
