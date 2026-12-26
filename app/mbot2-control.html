@@ -17,7 +17,7 @@
     --danger: #dc2626;
     --ok: #22c55e;
     --warn: #f59e0b;
-    --dpad-btn: clamp(48px, 15vw, 64px);
+    --stick-size: clamp(150px, 42vw, 210px);
     --topbar-h: 104px;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -182,37 +182,63 @@
   .drive-card { grid-area: drive; }
   .extras-card { grid-area: extras; }
 
-  /* D-pad / drive */
+  /* 360 touch stick / drive */
   .drive-grid {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
     grid-template-areas:
-      "dpad stop"
+      "stick stop"
       "speed speed";
     gap: 10px 14px;
     align-items: stretch;
   }
-  .dpad {
-    grid-area: dpad;
-    display: grid;
-    grid-template-columns: repeat(3, var(--dpad-btn));
-    grid-template-rows: repeat(3, var(--dpad-btn));
-    gap: 6px;
-    touch-action: none;
-    user-select: none;
-    justify-self: start;
-  }
-  .dpad button {
-    padding: 0;
-    font-size: 24px;
-    border-radius: 12px;
+  .stick {
+    grid-area: stick;
+    position: relative;
+    width: var(--stick-size);
+    height: var(--stick-size);
+    border-radius: 50%;
+    background: radial-gradient(circle at 50% 50%, #1f2832 0%, var(--panel2) 62%, #1b232c 100%);
+    border: 1px solid var(--border);
+    box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.45);
     touch-action: none;
     user-select: none;
     -webkit-user-select: none;
     -webkit-touch-callout: none;
+    justify-self: start;
   }
-  .dpad button.active { background: var(--accent); border-color: var(--accent); color: white; }
-  .dpad .spacer { visibility: hidden; }
+  .stick-hints {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    color: var(--muted);
+    font-size: 10px;
+    line-height: 1;
+  }
+  .stick-hints span { position: absolute; transform: translate(-50%, -50%); }
+  .stick-hints .h-up { left: 50%; top: 13%; }
+  .stick-hints .h-down { left: 50%; top: 87%; }
+  .stick-hints .h-left { left: 13%; top: 50%; }
+  .stick-hints .h-right { left: 87%; top: 50%; }
+  .stick-knob {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 42%;
+    height: 42%;
+    margin: -21% 0 0 -21%;
+    border-radius: 50%;
+    background: radial-gradient(circle at 40% 35%, #4d5d6e, #2f3b47 70%);
+    border: 2px solid #55687a;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.5);
+    pointer-events: none;
+    will-change: transform;
+  }
+  .stick.active .stick-knob {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.25), 0 3px 10px rgba(0, 0, 0, 0.5);
+  }
+  .stick:not(.active) .stick-knob { transition: transform 0.12s ease-out; }
   .stop-btn {
     grid-area: stop;
     width: 100%;
@@ -233,8 +259,8 @@
   @media (min-width: 520px) {
     .drive-grid {
       grid-template-areas:
-        "dpad stop"
-        "dpad speed";
+        "stick stop"
+        "stick speed";
       grid-template-rows: minmax(64px, 1fr) auto;
     }
   }
@@ -355,16 +381,14 @@
 
     <div class="card drive-card">
       <div class="drive-grid">
-        <div class="dpad" id="dpad">
-          <span class="spacer"></span>
-          <button data-dir="up" aria-label="Forward">▲</button>
-          <span class="spacer"></span>
-          <button data-dir="left" aria-label="Left">◀</button>
-          <span class="spacer"></span>
-          <button data-dir="right" aria-label="Right">▶</button>
-          <span class="spacer"></span>
-          <button data-dir="down" aria-label="Backward">▼</button>
-          <span class="spacer"></span>
+        <div class="stick" id="stick" role="application" aria-label="Drive pad: drag up for forward, down for backward, left or right to turn">
+          <div class="stick-hints" aria-hidden="true">
+            <span class="h-up">▲</span>
+            <span class="h-down">▼</span>
+            <span class="h-left">◀</span>
+            <span class="h-right">▶</span>
+          </div>
+          <div class="stick-knob" id="stickKnob"></div>
         </div>
         <button id="stopBtn" class="danger stop-btn" disabled>STOP</button>
         <div class="speed-row">
@@ -847,9 +871,13 @@ function releaseWakeLock() {
 }
 
 // ---------------------------------------------------------------------------
-// Driving: D-pad -> skid-steer mixing -> ~15 Hz mode-0 frames
+// Driving: 360 touch stick -> skid-steer mixing -> ~15 Hz mode-0 frames
 // ---------------------------------------------------------------------------
-const activePointers = new Map(); // pointerId -> direction
+const TURN_GAIN = 0.75;      // slightly reduce pivot turn speed vs forward/back
+const STICK_DEADZONE = 0.12; // fraction of stick radius
+const stickEl = $("stick");
+const stickKnob = $("stickKnob");
+const stickState = { pointerId: null, x: 0, y: 0 }; // x: right+, y: forward+
 let driveTimer = null;
 let lastStopSent = true;
 let driveStats = { start: 0, sent: 0, lastSent: 0, maxGap: 0 };
@@ -868,21 +896,16 @@ function buildStopScript() {
 }
 
 function currentDriveVector() {
-  const dirs = new Set(activePointers.values());
-  let x = 0, y = 0;
-  if (dirs.has("left")) x -= 1;
-  if (dirs.has("right")) x += 1;
-  if (dirs.has("up")) y += 1;
-  if (dirs.has("down")) y -= 1;
-  return { x, y };
+  return { x: stickState.x, y: stickState.y };
 }
 
 function calcWheelSpeeds() {
   const { x, y } = currentDriveVector();
   const maxRpm = Number($("speedSlider").value);
-  // Skid steer mixing (SPEC §12.3): left = y + x, right = y - x.
-  let left = y + x;
-  let right = y - x;
+  // Skid steer mixing (SPEC §12.3): left = y + turn, right = y - turn.
+  const turn = x * TURN_GAIN;
+  let left = y + turn;
+  let right = y - turn;
   const peak = Math.max(Math.abs(left), Math.abs(right));
   if (peak > 1) { left /= peak; right /= peak; }
   const dead = 0.001;
@@ -946,10 +969,38 @@ function startDriveLoop() {
   }, TICK_MS);
 }
 
+function updateStickFromEvent(event) {
+  const rect = stickEl.getBoundingClientRect();
+  const radius = rect.width / 2;
+  let dx = event.clientX - (rect.left + radius);
+  let dy = event.clientY - (rect.top + radius);
+  const dist = Math.hypot(dx, dy);
+  if (dist > radius) { dx = dx / dist * radius; dy = dy / dist * radius; }
+  stickKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+  const nx = dx / radius;
+  const ny = -dy / radius; // screen y is down; forward is up
+  const mag = Math.min(1, Math.hypot(nx, ny));
+  if (mag <= STICK_DEADZONE) {
+    stickState.x = 0;
+    stickState.y = 0;
+  } else {
+    const scaled = (mag - STICK_DEADZONE) / (1 - STICK_DEADZONE);
+    stickState.x = (nx / mag) * scaled;
+    stickState.y = (ny / mag) * scaled;
+  }
+}
+
+function resetStick() {
+  stickState.pointerId = null;
+  stickState.x = 0;
+  stickState.y = 0;
+  stickEl.classList.remove("active");
+  stickKnob.style.transform = "";
+}
+
 function stopDriving(silent) {
   if (driveTimer) { clearInterval(driveTimer); driveTimer = null; }
-  activePointers.clear();
-  document.querySelectorAll(".dpad button").forEach(b => b.classList.remove("active"));
+  resetStick();
   if (connected && !lastStopSent) {
     if (silent) {
       sendScript(buildStopScript(), 0);
@@ -962,36 +1013,35 @@ function stopDriving(silent) {
   rateTextEl.textContent = "";
 }
 
-function onPointerDown(event) {
-  if (!connected) return;
-  const btn = event.currentTarget;
-  const dir = btn.dataset.dir;
+function onStickPointerDown(event) {
+  if (!connected || stickState.pointerId !== null) return;
   event.preventDefault();
-  try { btn.setPointerCapture(event.pointerId); } catch {}
-  activePointers.set(event.pointerId, dir);
-  btn.classList.add("active");
+  stickState.pointerId = event.pointerId;
+  stickEl.classList.add("active");
+  try { stickEl.setPointerCapture(event.pointerId); } catch {}
+  updateStickFromEvent(event);
   startDriveLoop();
   sendDriveTick(true);
 }
 
-function onPointerUp(event) {
-  const btn = event.currentTarget;
-  if (activePointers.has(event.pointerId)) {
-    activePointers.delete(event.pointerId);
-    btn.classList.remove("active");
-  }
-  if (activePointers.size === 0) {
-    stopDriving(false);
-  }
+function onStickPointerMove(event) {
+  if (event.pointerId !== stickState.pointerId) return;
+  event.preventDefault();
+  updateStickFromEvent(event);
 }
 
-document.querySelectorAll(".dpad button").forEach(btn => {
-  btn.addEventListener("pointerdown", onPointerDown);
-  btn.addEventListener("pointerup", onPointerUp);
-  btn.addEventListener("pointercancel", onPointerUp);
-  btn.addEventListener("lostpointercapture", onPointerUp);
-  btn.addEventListener("contextmenu", e => e.preventDefault());
-});
+function onStickPointerEnd(event) {
+  if (event.pointerId !== stickState.pointerId) return;
+  resetStick();
+  stopDriving(false);
+}
+
+stickEl.addEventListener("pointerdown", onStickPointerDown);
+stickEl.addEventListener("pointermove", onStickPointerMove);
+stickEl.addEventListener("pointerup", onStickPointerEnd);
+stickEl.addEventListener("pointercancel", onStickPointerEnd);
+stickEl.addEventListener("lostpointercapture", onStickPointerEnd);
+stickEl.addEventListener("contextmenu", e => e.preventDefault());
 
 // ---------------------------------------------------------------------------
 // Extras: LED, beep, console text
