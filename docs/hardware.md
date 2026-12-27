@@ -23,7 +23,7 @@ that the firmware validates inputs.
 
 | Capability | Interface and units | Evidence / limitations |
 |---|---|---|
-| Encoder motors | `mbot2.drive_speed(left, right)` in RPM; `mbot2.EM_stop('all')` | EM1 is left, EM2 is right in the reference; check wheel direction on your assembly. Speed limits are not established here. |
+| Encoder motors | `mbot2.drive_speed(left, -right)` in RPM; `mbot2.EM_stop('all')` | On this robot EM1 is left and EM2 is right (inverted). For other robots, check wheel direction on your assembly. Speed limits are not established here. |
 | DC motor ports | `mbot2.motor_set(power, port)`, documented power −100 to 100%; `mbot2.motor_stop('all')` | Ports M1/M2; API from reference. |
 | Servos | `mbot2.servo_set(angle, port)`, documented 0–180° | Ports S1–S4; attachment behavior not independently verified here. |
 | Shield battery | `cyberpi.get_extra_battery()` returns an integer percentage | 0 observed; do not interpret it as proof of battery condition without checking the hardware. |

@@ -1096,13 +1096,13 @@ try:
     while True:
         x = cyberpi.joystick.get_x()
         y = cyberpi.joystick.get_y()
-        # Simple skid-steer mixing; adjust signs after testing with wheels lifted.
+        # Skid-steer mixing. Negate the right wheel RPM at EM2 on this robot.
         left = y + x
         right = y - x
         if abs(left) < 10 and abs(right) < 10:
             mbot2.EM_stop("all")
         else:
-            mbot2.drive_speed(left, right)
+            mbot2.drive_speed(left, -right)
         time.sleep(0.05)
 except Exception:
     mbot2.EM_stop("all")
@@ -1178,8 +1178,8 @@ mbot2.forward(50, 2)      # 2 s forward at 50 RPM
 time.sleep(0.5)
 mbot2.backward(50, 2)
 
-# Differential drive
-mbot2.drive_speed(40, 60)
+# Forward at 40 RPM left and 60 RPM right (inverted EM2)
+mbot2.drive_speed(40, -60)
 time.sleep(1)
 mbot2.EM_stop("all")
 

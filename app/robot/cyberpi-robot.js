@@ -105,9 +105,9 @@ export function createRobot(session, log = () => {}) {
     getBattery,
     ...wallDetectorCommands(read),
     getDistance: () => read("cyberpi.ultrasonic2.get(1)", 1500),
-    // EM1 is the inverted physical right wheel.
+    // EM1 drives the left wheel. EM2 drives the inverted right wheel.
     drive: ({ left, right }) =>
-      send(modCall(mod, "drive_speed", [-right, left].join(", ")), 0, "drive"),
+      send(modCall(mod, "drive_speed", [left, -right].join(", ")), 0, "drive"),
     stop: () => send(modCall(mod, "EM_stop", "'all'"), 0, "stop"),
     sendLed,
     ledOff,

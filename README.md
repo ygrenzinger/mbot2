@@ -8,6 +8,49 @@ MicroPython runtime, recovering its files, and building a browser control
 app. Everything learned along the way is written down as a clear
 specification of the device, its API and its BLE protocols.
 
+## Hardware quick reference
+
+Previous [device checks](docs/hardware.md#tested-device-profile) identified
+the CyberPi and mBot2 Shield on this robot.
+
+| Component | Hardware and ports |
+|---|---|
+| CyberPi | ESP32, Wi-Fi, Bluetooth Low Energy, 128 × 128 color display, 5 RGB LEDs, A/B buttons, 5-way joystick |
+| CyberPi sensors and audio | Accelerometer, gyroscope, ambient light sensor, microphone and speaker |
+| mBot2 Shield | Rechargeable battery, encoder motor ports `EM1`/`EM2`, DC motor ports `M1`/`M2`, servo ports `S1`–`S4` |
+
+The [standard kit](https://support.makeblock.com/hc/en-us/articles/1500006183021-What-is-mBot-Neo-mBot2)
+also includes these parts. Their current connections are unverified.
+
+- **2 encoder motors** drive the wheels. The [control app](app/robot/cyberpi-robot.js) uses `EM1` for the left wheel and `EM2` for the right (inverted).
+- **Ultrasonic Sensor 2** measures distance in cm via `cyberpi.ultrasonic2.get(1)`.
+- **Quad RGB Sensor** detects colors and tracks lines via `cyberpi.quad_rgb_sensor`.
+
+## Rainbow Rails
+
+Build a song on the floor with [Rainbow Rails](programs/rainbow.py).
+Each color flashes the LEDs and plays one note. Can you make the robot
+play the same tune going around the loop in either direction?
+
+1. Make a big oval with gentle turns on white paper. Start with a black
+   tape line about 15 mm wide. The two middle eyes should see black and
+   the two outer eyes should see white.
+2. Stick matching colored paper squares (about 4 cm) on both sides of
+   the line, touching its edges. Keep the black tape visible. Leave at
+   least 5 cm of white space between pairs. Try red, green, blue, green!
+3. Center the sensor on the line. Press **A** to go and **B** to stop.
+   After losing the line or riding for a minute, it waits for **A** again.
+
+| Red | Yellow | Green | Blue | Purple |
+|---|---|---|---|---|
+| Do (C) | Re (D) | Mi (E) | Sol (G) | La (A) |
+
+**Grown-up setup** — Check [Program 2](docs/on-device.md#program-management)
+is free, then run `uv run mbot upload programs/rainbow.py --slot 2`.
+Power-cycle and select Program 2. First test with wheels lifted and the
+track held under the sensor. Check forward direction, steering and **B**.
+Supervise on a clear floor away from stairs. There is no obstacle detection.
+
 ## What's in this repository
 
 | Path | Description |
