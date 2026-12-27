@@ -71,7 +71,13 @@ Available device memory may impose a lower limit. If multiple robots
 advertise, run `uv run ble_scan 8` and supply the identifier before the
 command, for example `uv run mbot --device ID programs list`.
 
-Every replacement saves a verified backup under `~/.mbot2-backups`.
+Uploads skip the full flash backup by default.
+The uploader still checks the target slot, requires `--overwrite` for an
+occupied slot, verifies staging and reads back the result. No recovery
+copy is saved in this mode.
+
+Add `--backup` to an upload to save a verified copy under `~/.mbot2-backups`.
+Restores always save a recovery backup first.
 Two matching reads of all top-level flash files can take several minutes.
 Keep the printed directory private. The uploader stages chunks in RAM,
 compares the staged bytes, checks the original again, writes and closes

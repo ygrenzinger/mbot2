@@ -75,7 +75,7 @@ def backup(folder, device):
 CHUNK_SIZE = 768
 
 
-def replace(slot, original, payload):
+def replace(slot, original, payload, *, overwrite=False):
     """Stage in shared RAM so an interrupted chunk cannot truncate the slot."""
     path = slot_path(slot)
     token = secrets.token_hex(12)
@@ -89,7 +89,11 @@ _mbot_before = data
 _mbot_stage = bytearray()
 _mbot_id = '{token}'"""
     )
-    if current != original:
+    if original is None:
+        # Without a backup, the staging read is also the occupancy check.
+        check_replacement(current, overwrite)
+        original = current
+    elif current != original:
         raise RuntimeError("Slot changed since backup. No write attempted")
     if original == payload:
         return
@@ -134,7 +138,7 @@ if _mbot_id == '{token}' and data == _mbot_before and len(_mbot_stage) == {len(p
     result = inspect_result(read, original, payload)
     if result != "matches target":
         raise RuntimeError(
-            f"Transfer failed. Read-back {result}. Check the recovery backup"
+            f"Transfer failed. Read-back {result}. Inspect the slot before retrying"
         )
 
 

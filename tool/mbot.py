@@ -62,7 +62,7 @@ def execute(args):
         print(f"{len(data)} source bytes")
         if args.dry_run:
             print(
-                f"Offline dry run. Device {args.device or 'unspecified'}, firmware (requires {slots.FIRMWARE}), occupancy, capacity and backup unchecked. No transfer or launch."
+                f"Offline dry run. Device {args.device or 'unspecified'}, firmware (requires {slots.FIRMWARE}), occupancy and capacity unchecked. No transfer or launch."
             )
             return
     device = identify(args.device)
@@ -96,21 +96,25 @@ def execute(args):
         "Raw REPL verification affects startup. Repeat the disconnected cold boot check.",
         flush=True,
     )
-    folder = (
-        Path.home()
-        / ".mbot2-backups"
-        / datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
-    )
-    files = slots.backup(folder, device)
-    print("Recovery backup", folder, flush=True)
-    name = destination.removeprefix("/flash/")
-    original = files.get(name)
-    if original is None:
-        raise ValueError("Slot file missing. Refusing to create it")
-    if len(original) > slots.MAX_SOURCE:
-        raise ValueError("Current program exceeds restore limit")
-    slots.check_replacement(original, args.overwrite)
-    slots.replace(args.slot, original, data)
+    if args.command == "upload" and not args.backup:
+        print("Skipping recovery backup. Checking target slot only.", flush=True)
+        slots.replace(args.slot, None, data, overwrite=args.overwrite)
+    else:
+        folder = (
+            Path.home()
+            / ".mbot2-backups"
+            / datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+        )
+        files = slots.backup(folder, device)
+        print("Recovery backup", folder, flush=True)
+        name = destination.removeprefix("/flash/")
+        original = files.get(name)
+        if original is None:
+            raise ValueError("Slot file missing. Refusing to create it")
+        if len(original) > slots.MAX_SOURCE:
+            raise ValueError("Current program exceeds restore limit")
+        slots.check_replacement(original, args.overwrite)
+        slots.replace(args.slot, original, data)
     print(
         f"Transfer complete. Read-back verified ({len(data)} bytes). BLE disconnected."
     )
@@ -135,6 +139,11 @@ def main(argv=None):
         sub.add_argument("--slot", type=int, choices=range(1, 9), required=True)
         sub.add_argument("--overwrite", action="store_true")
         if name == "upload":
+            sub.add_argument(
+                "--backup",
+                action="store_true",
+                help="save a verified flash backup first",
+            )
             sub.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
     try:

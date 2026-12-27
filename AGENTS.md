@@ -299,6 +299,8 @@ all `/flash/main*.py` were empty.
 
 ### Running new code
 
+- For new program uploads, use `uv run mbot upload programs/NAME.py --slot N`.
+  Add `--backup` only if requested. Keep read-back verification enabled.
 - **Immediate/ad-hoc:** `uv run repl_run` is the verified method. It runs in the
   firmware global namespace and talks to the same `cyberpi`/`mbot2`/`event`
   modules as uploaded programs.

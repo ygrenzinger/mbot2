@@ -59,7 +59,7 @@ class CLI(unittest.TestCase):
             patch.object(slots, "backup", return_value={"main2.py": b"occupied"}),
             patch.object(slots, "replace") as write,
         ):
-            self.assertEqual(mbot.main(self.args), 1)
+            self.assertEqual(mbot.main(self.args + ["--backup"]), 1)
             self.print_mock.assert_any_call(
                 "mbot: Occupied destination requires --overwrite", file=mbot.sys.stderr
             )
@@ -118,7 +118,7 @@ class CLI(unittest.TestCase):
             patch.object(snapshot, "verified_capture", side_effect=capture),
             patch.object(Path, "home", return_value=self.folder.parent),
         ):
-            self.assertEqual(mbot.main(self.args), 0)
+            self.assertEqual(mbot.main(self.args + ["--backup"]), 0)
             self.assertEqual(remote.read_bytes(), self.path.read_bytes())
             folder = next((self.folder.parent / ".mbot2-backups").iterdir())
             self.assertEqual(slots.load_backup(folder, DEVICE, "/flash/main2.py"), b"")
@@ -126,6 +126,16 @@ class CLI(unittest.TestCase):
                 mbot.main(["restore", str(folder), "--slot", "2", "--overwrite"]), 0
             )
             self.assertEqual(remote.read_bytes(), b"")
+
+            with patch.object(slots, "backup") as backup:
+                self.assertEqual(mbot.main(self.args), 0)
+                self.assertEqual(remote.read_bytes(), self.path.read_bytes())
+                self.path.write_bytes(b"pass")
+                self.assertEqual(mbot.main(self.args), 1)
+                self.assertNotEqual(remote.read_bytes(), b"pass")
+                self.assertEqual(mbot.main(self.args + ["--overwrite"]), 0)
+                self.assertEqual(remote.read_bytes(), b"pass")
+                backup.assert_not_called()
 
     def test_failed_staging_never_opens_for_write(self):
         for reads in ([b"changed"], [b"old", b"partial"]):
