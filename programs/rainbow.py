@@ -1,4 +1,4 @@
-"""Rainbow Rails for CyberPi. Keep the black track visible between color patches."""
+"""Rainbow Rails for CyberPi. Follow black and play notes across short color patches."""
 
 import time
 
@@ -7,6 +7,8 @@ import mbot2
 
 NOTES = {
     "red": (262, 255, 0, 0),
+    "orange": (349, 255, 80, 0),
+    "cyan": (494, 0, 255, 255),
     "yellow": (294, 255, 180, 0),
     "green": (330, 0, 255, 0),
     "blue": (392, 0, 40, 255),
@@ -14,43 +16,68 @@ NOTES = {
 }
 
 
-def wheels(colors):
+def wheels(colors, speed):
     # Average the positions of all eyes over black, from left to right.
     hits = [x for x, color in zip((-3, -1, 1, 3), colors) if color == "black"]
-    if not hits or len(hits) == 4:
+    if not hits:
         return None
-    turn = 8 * sum(hits) // len(hits)
-    return 24 + turn, 24 - turn
+    turn = speed * sum(hits) // (3 * len(hits))
+    return speed + turn, speed - turn
 
 
 def ride():
     active = None
     clear = 0
     played = None
-    start = time.ticks_ms()
+    lost = None
+    bias = 0
+    speed = 24
+    previous = 0
     try:
-        while time.ticks_diff(time.ticks_ms(), start) < 60000:
+        while True:
             if cyberpi.controller.is_press("b"):
                 return "Paused"
+            direction = int(cyberpi.controller.is_press("up")) - int(
+                cyberpi.controller.is_press("down")
+            )
+            if direction and direction != previous:
+                speed = max(12, min(48, speed + 6 * direction))
+            previous = direction
             colors = [
                 cyberpi.quad_rgb_sensor.get_color_sta(ch)
                 for ch in ("L2", "L1", "R1", "R2")
             ]
-            speeds = wheels(colors)
+            now = time.ticks_ms()
+            color = None
+            for reading in colors:
+                if reading in NOTES:
+                    color = reading
+                    break
+
+            speeds = wheels(colors, speed)
             if speeds is None:
-                return "Find black!"
-            left, right = speeds
+                # Cross patches straight. On blank gaps curve toward the last line.
+                if lost is None:
+                    lost = now
+                if time.ticks_diff(now, lost) >= 900:
+                    return "Find black!"
+                turn = 0 if color else bias
+                slow = speed * 3 // 4
+                left, right = slow + turn, slow - turn
+            else:
+                lost = None
+                left, right = speeds
+                limit = speed * 5 // 12
+                bias = max(-limit, min(limit, left - speed))
             # EM1 drives the left wheel. EM2 drives the inverted right wheel.
             mbot2.drive_speed(left, -right)
 
-            now = time.ticks_ms()
             if played is not None and time.ticks_diff(now, played) >= 180:
                 cyberpi.audio.stop()
                 cyberpi.led.off("all")
                 played = None
 
-            color = colors[0] if colors[0] in NOTES else colors[3]
-            if color not in NOTES:
+            if color is None:
                 clear += 1
                 if clear >= 3:
                     active = None
@@ -63,7 +90,6 @@ def ride():
                     cyberpi.audio.play_tone(freq)
                     played = now
             time.sleep(0.02)
-        return "Time's up!"
     finally:
         mbot2.EM_stop("all")
         cyberpi.audio.stop()
@@ -77,6 +103,7 @@ def main():
         cyberpi.console.println(message)
         cyberpi.console.println("A: Go!")
         cyberpi.console.println("B: Stop")
+        cyberpi.console.println("Up/Down: Speed")
         # Require a fresh press after menu selection or a lost line.
         while cyberpi.controller.is_press("a"):
             time.sleep(0.05)

@@ -36,14 +36,18 @@ play the same tune going around the loop in either direction?
    tape line about 15 mm wide. The two middle eyes should see black and
    the two outer eyes should see white.
 2. Stick matching colored paper squares (about 4 cm) on both sides of
-   the line, touching its edges. Keep the black tape visible. Leave at
+   the line, touching its edges. Any eye can trigger a note. Short patches can also cover the line. Leave at
    least 5 cm of white space between pairs. Try red, green, blue, green!
 3. Center the sensor on the line. Press **A** to go and **B** to stop.
-   After losing the line or riding for a minute, it waits for **A** again.
+   Tap the joystick **up** to go faster or **down** to slow down. Each ride
+   starts at 24 RPM. Each push changes speed by 6 RPM (12–48 RPM).
+   It drives straight over wide black tape and short colored patches.
+   On white gaps it steers toward the last line position. After 0.9 seconds
+   without black, it stops and waits for **A** again. There is no lap timer.
 
-| Red | Yellow | Green | Blue | Purple |
-|---|---|---|---|---|
-| Do (C) | Re (D) | Mi (E) | Sol (G) | La (A) |
+| Red | Yellow | Green | Orange | Blue | Purple | Cyan |
+|---|---|---|---|---|---|---|
+| Do (C) | Re (D) | Mi (E) | Fa (F) | Sol (G) | La (A) | Si (B) |
 
 **Grown-up setup** — Check [Program 2](docs/on-device.md#program-management)
 is free, then run `uv run mbot upload programs/rainbow.py --slot 2`.
