@@ -45,9 +45,51 @@ that a long-running loop is suitable for a synchronous live-mode request.
   not automatically start the active user slot. A cold power cycle or mBlock
   reconnect may restore normal boot behavior; verify on the target device.
 - **mBlock upload:** the MEOS upload details in [SPEC §4.4](../SPEC.md#44-mblock-meos-upload-protocol)
-  come from vendor source. End-to-end direct upload and launch are not verified
-  here; do not treat writing a file as proof it will run on boot.
+  come from vendor source. Native MEOS remains experimental. Automatic launch
+  on cold boot is unverified.
 
 Live-mode filesystem calls caused timeouts on the profiled device. Use raw REPL
 for filesystem operations, and avoid overwriting user data. Only one BLE client
 can connect at a time.
+
+## Program management
+
+On mBot2 firmware `44.01.016`, use BLE raw REPL to replace one existing
+user file. Slots 1–8 map to `/flash/main1.py` through `/flash/main8.py`.
+Only **Program 2** has a confirmed manual launch. The other menu mappings
+follow the filenames. See the [experiment record](upload-experiments.md).
+
+```sh
+uv run mbot upload programs/hello.py --slot 2 --dry-run
+uv run mbot programs list
+uv run mbot upload programs/hello.py --slot 2
+```
+
+Dry runs are offline. Use UTF-8 Python source with a simple ASCII identifier
+as the filename stem (up to 32 characters). The local limit is 64 KiB.
+Available device memory may impose a lower limit. If multiple robots
+advertise, run `uv run ble_scan 8` and supply the identifier before the
+command, for example `uv run mbot --device ID programs list`.
+
+Every replacement saves a verified backup under `~/.mbot2-backups`.
+Two matching reads of all top-level flash files can take several minutes.
+Keep the printed directory private. The uploader stages chunks in RAM,
+compares the staged bytes, checks the original again, writes and closes
+the file, and reads it back over a fresh connection. Occupied slots require
+`--overwrite`. A successful exit confirms the stored bytes. Power-cycle
+with BLE disconnected, then select and run **Program 2** in CyberOS.
+The command leaves startup configuration and program labels alone.
+
+To take a separate backup and later restore just one slot, use a new directory.
+
+```sh
+uv run mbot backup --output ./backups/trial-01
+uv run mbot upload programs/hello.py --slot 2 --overwrite
+uv run mbot restore ./backups/trial-01 --slot 2 --overwrite
+```
+
+Restore also accepts the automatic backup directory. It checks device identity,
+firmware, shield, destination and blob integrity. An empty file is restorable.
+Missing files are never created or deleted. The final write is not atomic.
+After an interruption, check the read-back report and inspect the slot before
+restoring from the pre-write backup. There is no automatic write retry.

@@ -4,6 +4,7 @@ Choose the path for your application:
 
 - [Hardware and API reference](hardware.md): capabilities, units, safety, and the tested device profile.
 - [On-device apps](on-device.md): MicroPython programs, REPL, and deployment limitations.
+- [Standalone program upload plan](program-upload-plan.md) covers device experiments, the Python CLI and browser integration.
 - [BLE protocol](ble-protocol.md): connection, framing, responses, and failure handling.
 - [Web apps](web-app.md): browser requirements, architecture, and the existing Chrome spike.
 - [Conformance and open questions](conformance.md): test vectors and a hardware test checklist.

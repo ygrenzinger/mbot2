@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import os
 from dataclasses import dataclass
 from typing import Optional
 
@@ -141,10 +142,17 @@ async def scan_for_prefix(prefix: str = DEFAULT_NAME_PREFIX, timeout: float = 10
     loop = asyncio.get_running_loop()
     done: asyncio.Future = loop.create_future()
 
+    exact_name = os.getenv("MBOT_BLE_NAME")
+    address = os.getenv("MBOT_BLE_ADDRESS")
+
     def cb(device, adv):
         if done.done():
             return
         name = advertisement_name(device, adv)
+        if exact_name and name != exact_name:
+            return
+        if address and device.address.casefold() != address.casefold():
+            return
         if name.startswith(prefix):
             done.set_result((device, name))
 
@@ -235,7 +243,7 @@ def _mtu_chunk_size(client: BleakClient, char) -> int:
     return 20
 
 
-async def write_char(client: BleakClient, char, data: bytes) -> None:
+async def write_char(client: BleakClient, char, data: bytes, *, retry: bool = True) -> None:
     """Write ``data`` to the FFE3 characteristic.
 
     Uses write-without-response when supported and
@@ -250,7 +258,7 @@ async def write_char(client: BleakClient, char, data: bytes) -> None:
         try:
             await client.write_gatt_char(char, part, response=response)
         except Exception:
-            if response:
+            if response or not retry:
                 raise
             # Some stacks reject without-response on this characteristic.
             await client.write_gatt_char(char, part, response=True)

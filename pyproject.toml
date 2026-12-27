@@ -8,6 +8,7 @@ dependencies = [
 ]
 
 [project.scripts]
+mbot = "tool.mbot:main"
 ble_scan = "tool.ble_scan:main"
 ble_probe = "tool.ble_probe:main"
 cyberpi_ble = "tool.cyberpi_ble:main"
