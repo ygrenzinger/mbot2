@@ -1,0 +1,46 @@
+tests/test_rainbow.py
+  s_bc59409e03bce1::t_f926e95ea2b796 1-20,26-41,43-49
+  s_bc59409e03bce1::t_dc7c4d4f6067e6 21-25
+  s_d553471b7774d2::t_ccdba7a49183e4 42
+app/tests/control.test.js
+  s_d553471b7774d2::t_ccdba7a49183e4 78-92,110
+docs/hardware.md
+  s_d553471b7774d2::t_ccdba7a49183e4 26
+SPEC.md
+  s_d553471b7774d2::t_ccdba7a49183e4 1099,1105,1181-1182
+app/robot/cyberpi-robot.js
+  s_d553471b7774d2::t_ccdba7a49183e4 108,110
+programs/rainbow.py
+  s_d553471b7774d2::t_ccdba7a49183e4 43-44
+  s_bc59409e03bce1::t_b0044fea63ea53 1-28,30-34,39-42,45-46,48-49,51-88
+  s_bc59409e03bce1::t_01d1393eb38e9e 29,47,50
+  s_bc59409e03bce1::t_dc7c4d4f6067e6 35-38
+README.md
+  s_d553471b7774d2::t_ccdba7a49183e4 25
+  s_bc59409e03bce1::t_b0044fea63ea53 28-52
+  s_bc59409e03bce1::t_2ca34cef938404 11-24,26-27,53
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "33ceabf18fb567866e2d0ec3468caa9a794973de",
+  "prompts": {},
+  "sessions": {
+    "s_bc59409e03bce1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b7b7-6aff-76e1-9b0e-82b8785340ee",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Yannick Grenzinger <yannick.grenzinger@gmail.com>"
+    },
+    "s_d553471b7774d2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b7db-0a1a-7c93-a239-6e6692bee9c7",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Yannick Grenzinger <yannick.grenzinger@gmail.com>"
+    }
+  }
+}
