@@ -1,0 +1,32 @@
+tool/program_slots.py
+  s_bc59409e03bce1::t_1845e9e1417eff 78,92-96,141
+tests/test_mbot.py
+  s_bc59409e03bce1::t_1845e9e1417eff 130,132-133,135,137-138
+  s_bc59409e03bce1::t_66b324045f6624 62,121,131,134,136
+  s_bc59409e03bce1::t_b37a931e7a6c52 139
+docs/on-device.md
+  s_bc59409e03bce1::t_66b324045f6624 74,79-80
+  s_bc59409e03bce1::t_1845e9e1417eff 75-78
+tool/mbot.py
+  s_bc59409e03bce1::t_1845e9e1417eff 100-117,142,146
+  s_bc59409e03bce1::t_dc7c4d4f6067e6 143-145
+  s_bc59409e03bce1::t_66b324045f6624 65,99
+AGENTS.md
+  s_bc59409e03bce1::t_66b324045f6624 302-303
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2d3dc4f9a1e1d4453e69c15e355fae4f65844198",
+  "prompts": {},
+  "sessions": {
+    "s_bc59409e03bce1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b7b7-6aff-76e1-9b0e-82b8785340ee",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Yannick Grenzinger <yannick.grenzinger@gmail.com>"
+    }
+  }
+}
