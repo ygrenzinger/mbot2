@@ -1,0 +1,27 @@
+tests/test_rainbow.py
+  s_25cd7c75164b20::t_47fe2bd9f31865 12,20-37,75-90
+  s_25cd7c75164b20::t_589425ea5ccff0 45,56-74
+  s_25cd7c75164b20::t_0edacd94b7870e 91
+programs/rainbow.py
+  s_25cd7c75164b20::t_47fe2bd9f31865 19,24-25,34-35,40-45,57,65-66,70-71,106
+  s_25cd7c75164b20::t_589425ea5ccff0 1,10-11,22,32-33,37,50-56,59-64,67-69,80
+README.md
+  s_25cd7c75164b20::t_af2877cc7efe93 39,44-50
+  s_25cd7c75164b20::t_47fe2bd9f31865 42-43
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a997699047c32845fcff689524d6758cc969bae9",
+  "prompts": {},
+  "sessions": {
+    "s_25cd7c75164b20": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b7e6-42ba-78a0-9bd7-f2364e0e42ee",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Yannick Grenzinger <yannick.grenzinger@gmail.com>"
+    }
+  }
+}
