@@ -44,6 +44,68 @@ class CLI(unittest.TestCase):
         self.discover_mock.assert_not_called()
         self.run_mock.assert_not_called()
 
+    def test_positional_and_conflicting_slots(self):
+        args = ["upload", str(self.path), "2", "--dry-run"]
+        self.assertEqual(mbot.main(args), 0)
+        self.assertEqual(mbot.main(args + ["--slot", "3"]), 2)
+        self.assertEqual(mbot.main(["clear", "9", "--yes"]), 2)
+        self.discover_mock.assert_not_called()
+
+    def test_download_and_clear(self):
+        with (
+            patch.object(mbot, "identify", return_value=DEVICE),
+            patch.object(snapshot, "read_raw", return_value=b"saved") as read,
+            patch.object(slots, "replace") as write,
+        ):
+            output = self.path.parent / "copy.py"
+            args = ["download", "3", "-o", str(output)]
+            self.assertEqual(mbot.main(args), 0)
+            self.assertEqual(output.read_bytes(), b"saved")
+            self.assertEqual(mbot.main(args), 1)
+            read.assert_called_once()
+            self.assertIn("/flash/main3.py", read.call_args.args[0])
+            with patch.object(mbot.typer, "confirm", side_effect=mbot.typer.Abort):
+                self.assertEqual(mbot.main(["clear", "3"]), 1)
+            write.assert_not_called()
+            self.assertEqual(mbot.main(["clear", "3", "--yes"]), 0)
+            write.assert_called_once_with(3, None, b"", overwrite=True)
+
+    def test_run_requires_fresh_result(self):
+        from unittest.mock import Mock
+
+        robot = Mock()
+        namespace = {"open": lambda path, mode: self.path.open(mode), "cyberpi": robot}
+
+        def execute(module, code):
+            exec(code, namespace)  # noqa: S102 - offline MicroPython simulation
+
+        self.run_mock.side_effect = execute
+        with (
+            patch.object(mbot, "identify", return_value=DEVICE),
+            patch.object(
+                snapshot,
+                "live",
+                side_effect=lambda queries: [namespace[q] for q in queries],
+            ),
+        ):
+            self.assertEqual(mbot.main(["run", "2"]), 0)
+            robot.mbot2.EM_stop.assert_called_once_with("all")
+            robot.mbot2.motor_stop.assert_called_once_with("all")
+            self.run_mock.side_effect = None
+            self.assertEqual(mbot.main(["run", "2"]), 1)
+
+    def test_stop(self):
+        self.discover_mock.return_value = ("Makeblock_x", "ABC")
+        with patch.dict(mbot.os.environ), patch.object(snapshot, "live") as live:
+            self.assertEqual(mbot.main(["stop"]), 0)
+            live.assert_called_once_with(
+                [
+                    "cyberpi.mbot2.EM_stop('all')",
+                    "cyberpi.mbot2.motor_stop('all')",
+                    "cyberpi.stop_all()",
+                ]
+            )
+
     def test_firmware(self):
         self.discover_mock.return_value = ("Makeblock_x", "ABC")
         with (

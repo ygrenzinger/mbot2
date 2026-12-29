@@ -5,6 +5,8 @@ description = "Cross-platform BLE tools for the mBot2 / CyberPi (Makeblock f3/f4
 requires-python = ">=3.10"
 dependencies = [
     "bleak>=0.22",
+    "rich>=13",
+    "typer>=0.16",
 ]
 
 [project.scripts]

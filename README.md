@@ -68,7 +68,55 @@ Supervise on a clear floor away from stairs. There is no obstacle detection.
 | [`retrieve.py`](retrieve.py), [`introspect.py`](introspect.py) | Scripts to fetch files from the robot and query live values. |
 | [`usb_watch.py`](usb_watch.py) | Earlier USB enumeration experiment (USB did not enumerate; use BLE). |
 
-## Quick start
+## Manage programs with mbot
+
+Install [uv](https://docs.astral.sh/uv/), then run these commands from the
+repository root. Close mBlock and any other app connected to the robot first.
+The CLI uses Bluetooth Low Energy and checks for an mBot2 shield and CyberPi
+firmware `44.01.016` before accessing slots.
+
+```bash
+uv tool install .
+mbot --help
+mbot scan
+mbot status
+mbot ls
+mbot upload programs/hello.py 2 --dry-run
+mbot upload programs/hello.py 2
+```
+
+You can also use `uv run mbot` from the checkout without installing the tool.
+Discovery is automatic. If several robots are nearby, use the exact identifier
+from `mbot scan` with `mbot --device ID status` or set `MBOT_BLE_ADDRESS`.
+
+**After uploading**, wait for read-back verification, power the robot off and
+on with BLE disconnected, then select Program 2 in CyberOS. Raw REPL access
+can change startup behavior, even when listing or downloading files. Slots
+1–8 map to `/flash/main1.py` through `main8.py`. Only Program 2 has had its
+menu mapping tested on this robot.
+
+| Command | Behavior |
+|---|---|
+| `mbot ls` | Show slot sizes and project files. Zero bytes means empty. The older `mbot programs list` also works. |
+| `mbot download 2` | Save `main2.py` locally. Use `-o copy.py` to choose another name. Existing files are protected. |
+| `mbot upload programs/hello.py --slot 2 --overwrite` | Replace an occupied slot. Add `--backup` to save a verified recovery copy under `~/.mbot2-backups/` first. |
+| `mbot backup --output saved` | Capture flash files in a new directory. |
+| `mbot restore saved 2 --overwrite` | Restore slot 2 from a backup of this device after making a recovery backup. |
+| `mbot clear 2` | Confirm before emptying the slot without a backup. Use `--yes` to skip confirmation. |
+| `mbot run 2` | Experimentally execute a short, trusted script once in the raw REPL. This leaves the configured boot slot unchanged. |
+| `mbot stop` | Request encoder motor, DC motor and script stops over BLE. |
+
+The offline dry run checks the slot number and local source file only. During
+upload the progress bar tracks staging. The CLI then checks the staged bytes
+and verifies the file after writing.
+
+**Motion safety.** Lift the wheels or provide clear floor space and supervise
+the robot. Remote run and stop are unverified on hardware. Use CyberOS for
+event-driven programs and long loops. The raw REPL times out after about
+25 seconds and code may keep running after a timeout or disconnect. BLE
+discovery takes several seconds. Power off immediately if motion is unsafe.
+
+## Low-level BLE tools
 
 ```bash
 uv sync                                   # install BLE tools
