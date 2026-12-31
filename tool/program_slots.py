@@ -113,6 +113,22 @@ data = _mbot_stage""")
     if staged != payload:
         raise RuntimeError("Staging mismatch. No write attempted")
 
+    compile_token = secrets.token_hex(12)
+    snapshot.run(
+        "repl_run",
+        f"""_mbot_compile_token = None
+try:
+    compile(_mbot_stage.decode(), '<upload>', 'exec')
+    _mbot_compile_token = '{compile_token}'
+except Exception:
+    _mbot_compile_token = 'failed'""",
+    )
+    if snapshot.live(["_mbot_compile_token"])[0] != compile_token:
+        raise ValueError(
+            "Device rejected program source (unsupported syntax or resource limit). "
+            "No write attempted"
+        )
+
     # Raw REPL exceptions are silent. Consume the token before opening for
     # writing, close explicitly, and always inspect via a new connection.
     commit = (

@@ -297,6 +297,25 @@ Recovered copies are in `retrieved/flash/` and `retrieved/original/` (see
 SPEC.md §14 for the demo list). **No user programs existed on the robot** —
 all `/flash/main*.py` were empty.
 
+### `programs/` compatibility requirement
+
+Every Python program under `programs/` must be compatible with CyberPi
+MicroPython (firmware 44.01.016 / MicroPython 44.01.008), not CPython.
+
+- Only import modules available on the device: `cyberpi`, `mbot2`, `event`,
+  `time`, `math`, `random`, `sys`, `uos`, `machine`, `binascii`, `ujson`,
+  `threading`.
+- Do not rely on CPython-only builtins or behaviour. Known example: the
+  two-argument form `next(iterator, default)` crashes on this firmware
+  (compiled without `MICROPY_PY_BUILTINS_NEXT2`); use an explicit loop instead.
+- Prefer simple MicroPython-compatible syntax and verify APIs against
+  `SPEC.md` and `retrieved/original/main*.py`.
+- Host unit tests run under CPython with mocks and do not prove device
+  compatibility. Uploads are checked twice before the slot is written:
+  an offline static check (imports and known unsupported constructs, also
+  run by `--dry-run`) and an on-device `compile()` check after staging the
+  source in RAM. A failed check leaves the slot untouched.
+
 ### Running new code
 
 - For new program uploads, use `uv run mbot upload programs/NAME.py --slot N`.

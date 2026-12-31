@@ -51,6 +51,17 @@ class CLI(unittest.TestCase):
         self.assertEqual(mbot.main(["clear", "9", "--yes"]), 2)
         self.discover_mock.assert_not_called()
 
+    def test_upload_rejects_incompatible_program_offline(self):
+        for source in (
+            b"import requests\n",
+            b"value = next(iter([]), None)\n",
+        ):
+            self.path.write_bytes(source)
+            self.assertEqual(mbot.main(self.args), 1)
+            self.assertEqual(mbot.main(self.args + ["--dry-run"]), 1)
+        self.discover_mock.assert_not_called()
+        self.run_mock.assert_not_called()
+
     def test_download_and_clear(self):
         with (
             patch.object(mbot, "identify", return_value=DEVICE),
@@ -210,16 +221,58 @@ class CLI(unittest.TestCase):
             any("'wb'" in call.args[1] for call in self.run_mock.call_args_list)
         )
 
+    def test_device_compile_failure_never_opens_for_write(self):
+        namespace = {}
+        self.run_mock.side_effect = lambda module, code: (
+            namespace.__setitem__("_mbot_compile_token", "failed") or ""
+            if "compile(" in code
+            else ""
+        )
+        with (
+            patch.object(
+                snapshot, "read_raw", side_effect=[b"old", b"def ("]
+            ),
+            patch.object(
+                snapshot,
+                "live",
+                side_effect=lambda queries: [namespace[q] for q in queries],
+            ),
+            self.assertRaisesRegex(ValueError, "Device rejected program source"),
+        ):
+            slots.replace(2, b"old", b"def (")
+        self.assertFalse(
+            any("'wb'" in call.args[1] for call in self.run_mock.call_args_list)
+        )
+
     def test_uncertain_write_inspected_once(self):
-        self.run_mock.side_effect = ["", RuntimeError("disconnect")]
+        import re
+
+        compile_tokens = []
+
+        def run(module, code):
+            if "compile(" in code:
+                compile_tokens.append(
+                    re.search(r"_mbot_compile_token = '([0-9a-f]+)'", code).group(1)
+                )
+                return ""
+            if compile_tokens:
+                raise RuntimeError("disconnect")
+            return ""
+
+        self.run_mock.side_effect = run
         with (
             patch.object(
                 snapshot, "read_raw", side_effect=[b"old", b"new", b"partial"]
             ) as inspect,
+            patch.object(
+                snapshot,
+                "live",
+                side_effect=lambda queries: [compile_tokens[-1]],
+            ),
             self.assertRaisesRegex(RuntimeError, "matches neither"),
         ):
             slots.replace(2, b"old", b"new")
-        self.assertEqual(self.run_mock.call_count, 2)
+        self.assertEqual(self.run_mock.call_count, 3)
         self.assertEqual(inspect.call_count, 3)
 
     def test_slot_paths(self):

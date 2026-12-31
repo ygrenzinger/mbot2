@@ -14,6 +14,7 @@ from bleak.exc import BleakError
 from rich.progress import Progress
 
 from . import ble_proto as ble
+from . import program_compat as compat
 from . import program_slots as slots
 from . import upload_snapshot as snapshot
 
@@ -239,6 +240,7 @@ def upload(
     """Upload a .py file and verify its contents."""
     slot = target(slot, slot_option)
     data = slots.source(path)
+    compat.check(data, str(path))
     print(f"{len(data)} source bytes → {slots.slot_path(slot)}")
     if dry_run:
         print(

@@ -106,9 +106,10 @@ menu mapping tested on this robot.
 | `mbot run 2` | Experimentally execute a short, trusted script once in the raw REPL. This leaves the configured boot slot unchanged. |
 | `mbot stop` | Request encoder motor, DC motor and script stops over BLE. |
 
-The offline dry run checks the slot number and local source file only. During
-upload the progress bar tracks staging. The CLI then checks the staged bytes
-and verifies the file after writing.
+The offline dry run checks the slot number, local source file and static
+MicroPython compatibility (imports and known unsupported constructs). During
+upload the progress bar tracks staging. The CLI then checks the staged bytes,
+compiles the source on the device, and verifies the file after writing.
 
 **Motion safety.** Lift the wheels or provide clear floor space and supervise
 the robot. Remote run and stop are unverified on hardware. Use CyberOS for

@@ -65,7 +65,9 @@ uv run mbot programs list
 uv run mbot upload programs/hello.py --slot 2
 ```
 
-Dry runs are offline. Use UTF-8 Python source with a simple ASCII identifier
+Dry runs are offline and include the static MicroPython compatibility check.
+Uploads also compile the staged source on the device before writing the slot.
+Use UTF-8 Python source with a simple ASCII identifier
 as the filename stem (up to 32 characters). The local limit is 64 KiB.
 Available device memory may impose a lower limit. If multiple robots
 advertise, run `uv run ble_scan 8` and supply the identifier before the
