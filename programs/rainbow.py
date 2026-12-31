@@ -27,9 +27,12 @@ SPEED_LEDS = (
 )
 
 
+POSITIONS = (-3, -1, 1, 3)
+
+
 def wheels(colors, speed):
     # Average the positions of all eyes over black, from left to right.
-    hits = [x for x, color in zip((-3, -1, 1, 3), colors) if color == "black"]
+    hits = [x for x, color in zip(POSITIONS, colors) if color == "black"]
     if not hits:
         return None
     turn = speed * sum(hits) // (3 * len(hits))
@@ -87,19 +90,36 @@ def ride(speed):
 
             speeds = wheels(colors, speed)
             limit = speed * 5 // 12
-            if speeds is None:
-                # Cross patches straight. On blank gaps curve toward the last line.
-                if lost is None:
-                    lost = now
-                if time.ticks_diff(now, lost) >= 900:
-                    return "Find black!", speed
-                turn = 0 if color else max(-limit, min(limit, bias))
-                slow = speed * 3 // 4
-                left, right = slow + turn, slow - turn
-            else:
+            slow = speed * 3 // 4
+            if speeds is not None:
                 lost = None
                 left, right = speeds
-                bias = max(-limit, min(limit, left - speed))
+                turn = max(-limit, min(limit, left - speed))
+                if turn:
+                    bias = turn
+            elif color is not None:
+                # Color covers the line: keep steering toward the colored eyes.
+                lost = None
+                hits = [
+                    x for x, reading in zip(POSITIONS, colors) if reading in NOTES
+                ]
+                turn = speed * sum(hits) // (3 * len(hits))
+                turn = max(-limit, min(limit, turn))
+                if turn:
+                    bias = turn
+                left, right = slow + turn, slow - turn
+            else:
+                # Blank gap: curve toward the last offset, or sweep if unknown.
+                if lost is None:
+                    lost = now
+                elapsed = time.ticks_diff(now, lost)
+                if elapsed >= 900:
+                    return "Find black!", speed
+                if bias:
+                    turn = bias
+                else:
+                    turn = limit if elapsed // 300 % 2 == 0 else -limit
+                left, right = slow + turn, slow - turn
             # EM1 drives the left wheel. EM2 drives the inverted right wheel.
             mbot2.drive_speed(left, -right)
 

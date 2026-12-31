@@ -70,10 +70,36 @@ class RainbowTest(unittest.TestCase):
             [call(24, -24), call(32, -16), call(18, -18), call(26, -10), call(24, -24)],
         )
 
-    def test_prolonged_loss_stops_even_on_color(self):
-        self.play(["red"] * 4 * 46)
+    def test_prolonged_blank_loss_stops(self):
+        self.play(["white"] * 4 * 46)
         self.assertEqual(self.bot.drive_speed.call_count, 45)
         self.board.console.println.assert_any_call("Find black!")
+
+    def test_prolonged_color_patch_does_not_count_as_lost(self):
+        self.play(["red"] * 4 * 46, stop=True)
+        self.assertEqual(self.bot.drive_speed.call_count, 46)
+        self.board.audio.play_tone.assert_called_once_with(262)
+        self.assertNotIn(call("Find black!"), self.board.console.println.call_args_list)
+
+    def test_color_patch_steers_toward_colored_eyes(self):
+        self.play(
+            ["white", "red", "red", "white"]
+            + ["white", "red", "white", "white"]
+            + TRACK,
+            stop=True,
+        )
+        self.assertEqual(
+            self.bot.drive_speed.call_args_list,
+            [call(18, -18), call(10, -26), call(24, -24)],
+        )
+
+    def test_blank_gap_sweeps_when_no_side_is_remembered(self):
+        self.play(TRACK + ["white"] * 4 * 20, stop=True)
+        calls = self.bot.drive_speed.call_args_list
+        gap_calls = calls[1:]
+        self.assertNotIn(call(18, -18), gap_calls)
+        self.assertIn(call(28, -8), gap_calls)
+        self.assertIn(call(8, -28), gap_calls)
 
     def test_menu_speed_changes_once_per_push_and_updates_leds(self):
         stick = ["up", "up", None, "down"] + ["down", None] * 4 + ["up", None] * 7

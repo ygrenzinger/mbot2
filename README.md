@@ -41,9 +41,10 @@ play the same tune going around the loop in either direction?
 3. Center the sensor on the line. Press **A** to go and **B** to stop.
    Tap the joystick **up** to go faster or **down** to slow down. Each ride
    starts at 24 RPM. Each push changes speed by 6 RPM (12–48 RPM).
-   It drives straight over wide black tape and short colored patches.
-   On white gaps it steers toward the last line position. After 0.9 seconds
-   without black, it stops and waits for **A** again. There is no lap timer.
+   It drives straight over wide black tape and steers toward colored patches
+   that cover the line. On white gaps it steers toward the last line position
+   or sweeps to find the line. After 0.9 seconds on blank white, it stops and
+   waits for **A** again. There is no lap timer.
 
 | Red | Yellow | Green | Orange | Blue | Purple | Cyan |
 |---|---|---|---|---|---|---|
