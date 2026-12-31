@@ -16,16 +16,18 @@ class RainbowTest(unittest.TestCase):
         clock.ticks_ms.side_effect = iter(range(0, 100000, 20))
         clock.ticks_diff.side_effect = lambda a, b: a - b
         self.board.quad_rgb_sensor.get_color_sta.side_effect = readings
-        # Release A, press A, ride until stopped, exit at the next menu.
+        # Release A, poll menu stick (while A stays unpressed), press A, ride until stopped, exit at the next menu.
         buttons = iter(
             [
                 False,
+                *([False] * len(stick)),
                 True,
                 *([False] * (len(readings) // 4)),
                 stop,
             ]
         )
         directions = iter(stick)
+        self.direction = None
 
         def pressed(button):
             if button == "up":
@@ -73,20 +75,110 @@ class RainbowTest(unittest.TestCase):
         self.assertEqual(self.bot.drive_speed.call_count, 45)
         self.board.console.println.assert_any_call("Find black!")
 
-    def test_speed_changes_once_per_push_and_respects_limits(self):
+    def test_menu_speed_changes_once_per_push_and_updates_leds(self):
         stick = ["up", "up", None, "down"] + ["down", None] * 4 + ["up", None] * 7
-        self.play(TRACK * len(stick), stop=True, stick=stick)
-        speeds = [c.args[0] for c in self.bot.drive_speed.call_args_list]
-        self.assertEqual(speeds[:4], [30, 30, 30, 24])
-        self.assertEqual(min(speeds), 12)
-        self.assertEqual(speeds[-2:], [48, 48])
+        self.play(TRACK, stop=True, stick=stick)
+        self.assertEqual(self.bot.drive_speed.call_args_list, [call(48, -48)])
+        self.board.console.println.assert_any_call("Speed: 24")
+        self.board.console.println.assert_any_call("Speed: 12")
+        self.board.console.println.assert_any_call("Speed: 48")
+        # Default 24 lights 3 yellow LEDs; max 48 lights 5 red LEDs.
+        for led in (1, 2, 3):
+            self.board.led.on.assert_any_call(255, 180, 0, led)
+        for led in (1, 2, 3, 4, 5):
+            self.board.led.on.assert_any_call(255, 0, 0, led)
 
-    def test_speed_scales_turns_and_patches(self):
-        self.play(
-            ["black", "white", "white", "white"] + ["red"] * 4, stop=True, stick=["up"]
-        )
+    def test_menu_speed_scales_turns_and_patches_and_ignores_stick_during_ride(self):
+        bot = Mock()
+        board = Mock()
+        clock = Mock()
+        clock.ticks_ms.side_effect = iter(range(0, 100000, 20))
+        clock.ticks_diff.side_effect = lambda a, b: a - b
+        readings = ["black", "white", "white", "white"] + ["red"] * 4
+        board.quad_rgb_sensor.get_color_sta.side_effect = readings
+        # Release A, press up on menu, press A, ride 2 ticks, exit at next menu.
+        buttons = iter([False, False, True, False, False, True])
+        stick = iter(["up"])
+        current_dir = [None]
+
+        def pressed(button):
+            if button == "up":
+                current_dir[0] = next(stick, "down")
+                return current_dir[0] == "up"
+            if button == "down":
+                return current_dir[0] == "down"
+            return next(buttons)
+
+        board.controller.is_press.side_effect = pressed
+        modules = {"mbot2": bot, "cyberpi": board, "time": clock}
+        with patch.dict("sys.modules", modules), self.assertRaises(StopIteration):
+            runpy.run_path(str(PROGRAM))
+        self.assertEqual(bot.drive_speed.call_args_list, [call(0, -60), call(22, -22)])
+        # Stick was never polled as "down" during the ride, so speed stayed 30.
+        board.console.println.assert_any_call("Speed: 30")
+
+    def test_speed_persists_across_runs(self):
+        bot = Mock()
+        board = Mock()
+        clock = Mock()
+        clock.ticks_ms.side_effect = iter(range(0, 100000, 20))
+        clock.ticks_diff.side_effect = lambda a, b: a - b
+        board.quad_rgb_sensor.get_color_sta.side_effect = TRACK * 2
+        # Menu 1: release A, up -> 30, press A; ride 1: tick, pause (B);
+        # Menu 2: release A, press A; ride 2: tick, pause (B); Menu 3: exit.
+        buttons = iter([False, False, True, False, True, False, False, True, False, True])
+        stick = iter(["up"])
+        current_dir = [None]
+
+        def pressed(button):
+            if button == "up":
+                current_dir[0] = next(stick, None)
+                return current_dir[0] == "up"
+            if button == "down":
+                return False
+            return next(buttons)
+
+        board.controller.is_press.side_effect = pressed
+        modules = {"mbot2": bot, "cyberpi": board, "time": clock}
+        with patch.dict("sys.modules", modules), self.assertRaises(StopIteration):
+            runpy.run_path(str(PROGRAM))
         self.assertEqual(
-            self.bot.drive_speed.call_args_list, [call(0, -60), call(22, -22)]
+            bot.drive_speed.call_args_list, [call(30, -30), call(30, -30)]
+        )
+        # Menu 2 still shows the retained speed of 30.
+        board.console.println.assert_any_call("Speed: 30")
+
+    def test_low_speed_gap_clamps_turn_and_keeps_inner_wheel_forward(self):
+        bot = Mock()
+        board = Mock()
+        clock = Mock()
+        clock.ticks_ms.side_effect = iter(range(0, 100000, 20))
+        clock.ticks_diff.side_effect = lambda a, b: a - b
+        # One strong right-edge hit sets bias at high offset, then a blank gap.
+        board.quad_rgb_sensor.get_color_sta.side_effect = [
+            "white", "white", "white", "black",
+            "white", "white", "white", "white",
+        ]
+        # Menu: release A, down, release, down -> 12, press A; ride 2 ticks; pause (B).
+        buttons = iter([False, False, False, False, True, False, False, True])
+        stick = iter(["down", None, "down"])
+        current_dir = [None]
+
+        def pressed(button):
+            if button == "up":
+                return False
+            if button == "down":
+                current_dir[0] = next(stick, None)
+                return current_dir[0] == "down"
+            return next(buttons)
+
+        board.controller.is_press.side_effect = pressed
+        modules = {"mbot2": bot, "cyberpi": board, "time": clock}
+        with patch.dict("sys.modules", modules), self.assertRaises(StopIteration):
+            runpy.run_path(str(PROGRAM))
+        # At 12 RPM limit is 5: slow=9, turn=5 -> inner wheel 4 (never reverse).
+        self.assertEqual(
+            bot.drive_speed.call_args_list, [call(24, 0), call(14, -4)]
         )
 
     def test_sensor_exception_stops_motors(self):

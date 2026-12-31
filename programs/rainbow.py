@@ -16,6 +16,17 @@ NOTES = {
 }
 
 
+SPEED_LEDS = (
+    (1, (0, 255, 0)),  # 12 RPM
+    (2, (0, 255, 0)),  # 18 RPM
+    (3, (255, 180, 0)),  # 24 RPM
+    (3, (255, 80, 0)),  # 30 RPM
+    (4, (255, 80, 0)),  # 36 RPM
+    (4, (255, 0, 0)),  # 42 RPM
+    (5, (255, 0, 0)),  # 48 RPM
+)
+
+
 def wheels(colors, speed):
     # Average the positions of all eyes over black, from left to right.
     hits = [x for x, color in zip((-3, -1, 1, 3), colors) if color == "black"]
@@ -25,29 +36,49 @@ def wheels(colors, speed):
     return speed + turn, speed - turn
 
 
-def ride():
+def show_speed(speed):
+    count, (r, g, b) = SPEED_LEDS[(speed - 12) // 6]
+    cyberpi.led.off("all")
+    for led in range(1, count + 1):
+        cyberpi.led.on(r, g, b, led)
+
+
+def show_menu(message, speed):
+    cyberpi.console.clear()
+    cyberpi.console.println(message)
+    cyberpi.console.println("A: Go!")
+    cyberpi.console.println("B: Stop")
+    cyberpi.console.println("Up/Down: Speed")
+    cyberpi.console.println("Speed: " + str(speed))
+    show_speed(speed)
+
+
+def adjust_speed(speed, previous):
+    direction = int(cyberpi.controller.is_press("up")) - int(
+        cyberpi.controller.is_press("down")
+    )
+    if direction and direction != previous:
+        speed = max(12, min(48, speed + 6 * direction))
+    return speed, direction
+
+
+def ride(speed):
     active = None
     clear = 0
     played = None
     lost = None
     bias = 0
-    speed = 24
-    previous = 0
     try:
+        cyberpi.led.off("all")
         while True:
             if cyberpi.controller.is_press("b"):
-                return "Paused"
-            direction = int(cyberpi.controller.is_press("up")) - int(
-                cyberpi.controller.is_press("down")
-            )
-            if direction and direction != previous:
-                speed = max(12, min(48, speed + 6 * direction))
-            previous = direction
+                return "Paused", speed
             colors = [
                 cyberpi.quad_rgb_sensor.get_color_sta(ch)
                 for ch in ("L2", "L1", "R1", "R2")
             ]
             now = time.ticks_ms()
+            # CyberPi MicroPython lacks the two-argument next(iterator, default).
             color = None
             for reading in colors:
                 if reading in NOTES:
@@ -55,19 +86,19 @@ def ride():
                     break
 
             speeds = wheels(colors, speed)
+            limit = speed * 5 // 12
             if speeds is None:
                 # Cross patches straight. On blank gaps curve toward the last line.
                 if lost is None:
                     lost = now
                 if time.ticks_diff(now, lost) >= 900:
-                    return "Find black!"
-                turn = 0 if color else bias
+                    return "Find black!", speed
+                turn = 0 if color else max(-limit, min(limit, bias))
                 slow = speed * 3 // 4
                 left, right = slow + turn, slow - turn
             else:
                 lost = None
                 left, right = speeds
-                limit = speed * 5 // 12
                 bias = max(-limit, min(limit, left - speed))
             # EM1 drives the left wheel. EM2 drives the inverted right wheel.
             mbot2.drive_speed(left, -right)
@@ -98,18 +129,20 @@ def ride():
 
 def main():
     message = "Rainbow Rails"
+    speed = 24
     while True:
-        cyberpi.console.clear()
-        cyberpi.console.println(message)
-        cyberpi.console.println("A: Go!")
-        cyberpi.console.println("B: Stop")
-        cyberpi.console.println("Up/Down: Speed")
+        show_menu(message, speed)
         # Require a fresh press after menu selection or a lost line.
         while cyberpi.controller.is_press("a"):
             time.sleep(0.05)
+        previous = 0
         while not cyberpi.controller.is_press("a"):
+            updated, previous = adjust_speed(speed, previous)
+            if updated != speed:
+                speed = updated
+                show_menu(message, speed)
             time.sleep(0.05)
-        message = ride()
+        message, speed = ride(speed)
 
 
 main()
