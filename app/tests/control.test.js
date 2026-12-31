@@ -75,18 +75,22 @@ test("out of order replies, timeout and teardown", async () => {
   session.close();
   await assert.rejects(pending, /disconnected/);
 });
-test("drive maps left and right wheel speeds to EM1 and inverted EM2", async () => {
+test("drive maps chassis-relative wheel speeds to EM1 and inverted EM2", async () => {
   const { session, sent } = await fakeLink();
   const robot = createRobot(session);
-  for (const [left, right, em1, em2] of [
-    [30, 30, -30, 30],
-    [-30, -30, 30, -30],
-    [-30, 30, 30, 30],
-    [30, -30, -30, -30],
-    [0, 0, 0, 0],
+  for (const [direction, left, right, em1, em2] of [
+    ["forward", 30, 30, 30, -30],
+    ["backward", -30, -30, -30, 30],
+    ["left pivot", -30, 30, -30, -30],
+    ["right pivot", 30, -30, 30, 30],
+    ["stop", 0, 0, 0, 0],
   ]) {
     await robot.drive({ left, right });
-    assert.equal(sent.at(-1).raw, `cyberpi.mbot2.drive_speed(${em1}, ${em2})`);
+    assert.equal(
+      sent.at(-1).raw,
+      `cyberpi.mbot2.drive_speed(${em1}, ${em2})`,
+      direction,
+    );
   }
   session.close();
 });
@@ -107,7 +111,7 @@ test("stop precedes telemetry and cancels unsent motion", async () => {
   assert.deepEqual(
     sent.map((x) => x.raw),
     [
-      "cyberpi.mbot2.drive_speed(-30, 10)",
+      "cyberpi.mbot2.drive_speed(30, -10)",
       "cyberpi.audio.play('prompt-tone')",
       "cyberpi.mbot2.EM_stop('all')",
       "cyberpi.led.off('all')",

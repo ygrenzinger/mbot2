@@ -106,9 +106,9 @@ export function createRobot(session, log = () => {}) {
     ...wallDetectorCommands(read),
     getDistance: () => read("cyberpi.ultrasonic2.get(1)", 1500),
     // EM1 drives the left wheel. EM2 drives the inverted right wheel.
-    // Motor connectors are polarity-inverted, so overall drive is negated.
+    // Convert chassis-relative speeds to motor signs at this boundary.
     drive: ({ left, right }) =>
-      send(modCall(mod, "drive_speed", [-left, right].join(", ")), 0, "drive"),
+      send(modCall(mod, "drive_speed", [left, -right].join(", ")), 0, "drive"),
     stop: () => send(modCall(mod, "EM_stop", "'all'"), 0, "stop"),
     sendLed,
     ledOff,
