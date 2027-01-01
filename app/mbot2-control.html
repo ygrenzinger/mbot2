@@ -24,12 +24,8 @@
 
 <main class="page">
   <section id="panelControl" class="tabpanel control-grid" aria-label="Control">
-    <div class="card distance-card" id="distanceCard">
-      <div class="distance-head">
-        <span class="distance-label">DISTANCE AHEAD</span>
-        <span id="distanceState" class="pill distance-state">Connect to read</span>
-      </div>
-      <div class="distance-body">
+    <div class="dashboard">
+      <div class="card distance-card" id="distanceCard" role="group" aria-label="Distance ahead">
         <div class="distance-reading" aria-hidden="true">
           <span id="distanceValue" class="distance-value">—</span>
           <span class="distance-unit">cm</span>
@@ -41,22 +37,33 @@
         </div>
         <button id="distanceWallDetectorBtn" class="distance-tool" type="button"
                 disabled aria-pressed="false" title="Toggle wall detector on the robot">🔇 Wall detector off</button>
+        <span id="distanceState" class="pill distance-state">Connect to read</span>
       </div>
-    </div>
-
-    <div class="card drive-card">
-      <div class="modes" role="group" aria-label="Drive mode">
-        <button id="stickMode" aria-pressed="true">Joystick</button>
-        <button id="tiltMode" aria-pressed="false">Tilt</button>
-      </div>
-      <div class="drive-grid">
-        <div class="control-slot" id="controlSlot" hidden>
-          <button id="tiltBtn" class="tilt-btn" type="button" disabled
-                  aria-label="Hold to drive with phone tilt">
-            <span class="hold-label" aria-hidden="true">Release to stop</span>
-            <span id="tiltStatus" class="tilt-status" aria-live="polite">Connect first</span>
-          </button>
+      <div class="card drive-tools">
+        <div class="modes" role="group" aria-label="Drive mode">
+          <button id="stickMode" aria-pressed="true">Joystick</button>
+          <button id="tiltMode" aria-pressed="false">Tilt</button>
         </div>
+        <div id="driveDisplay" class="drive-display">
+          <svg class="drive-dial" viewBox="0 0 120 120" aria-hidden="true">
+            <circle cx="60" cy="60" r="55" fill="#121d2b" stroke="#374960" stroke-width="5"/>
+            <circle id="driveArc" cx="60" cy="60" r="55" fill="none" stroke="#60a5fa"
+                    stroke-width="5" pathLength="100" stroke-dasharray="0 100" transform="rotate(-90 60 60)"/>
+            <path d="M60 10v9 M60 101v9 M10 60h9 M101 60h9" stroke="#8ba1bc" stroke-width="2"/>
+            <circle cx="60" cy="60" r="30" fill="none" stroke="#374960" stroke-dasharray="2 4"/>
+            <path id="driveArrow" d="M60 23L80 85 60 74 40 85Z" fill="#93c5fd" opacity="0"/>
+            <circle cx="60" cy="60" r="5" fill="white"/>
+          </svg>
+          <span id="driveSpeed" hidden></span>
+          <span class="drive-hint small">Drag to drive<br>Release to stop</span>
+        </div>
+        <div class="speed-row">
+          <label class="small" for="speedSlider">Speed</label>
+          <input id="speedSlider" type="range" min="20" max="160" step="10" value="80">
+          <span id="speedVal" class="small speed-val">80 RPM</span>
+        </div>
+      </div>
+      <div class="drive-pad">
         <div class="stick" id="stick" role="application" aria-label="Drive pad: drag up for forward, down for backward, left or right to turn">
           <div class="stick-hints" aria-hidden="true">
             <span class="h-up">▲</span>
@@ -66,26 +73,10 @@
           </div>
           <div class="stick-knob" id="stickKnob"></div>
         </div>
-        <div id="stickHint" class="small">
-          <div id="driveDisplay" class="drive-display">
-            <svg class="drive-dial" viewBox="0 0 120 120" aria-hidden="true">
-              <circle cx="60" cy="60" r="55" fill="#121d2b" stroke="#374960" stroke-width="5"/>
-              <circle id="driveArc" cx="60" cy="60" r="55" fill="none" stroke="#60a5fa"
-                      stroke-width="5" pathLength="100" stroke-dasharray="0 100" transform="rotate(-90 60 60)"/>
-              <path d="M60 10v9 M60 101v9 M10 60h9 M101 60h9" stroke="#8ba1bc" stroke-width="2"/>
-              <circle cx="60" cy="60" r="30" fill="none" stroke="#374960" stroke-dasharray="2 4"/>
-              <path id="driveArrow" d="M60 23L80 85 60 74 40 85Z" fill="#93c5fd" opacity="0"/>
-              <circle cx="60" cy="60" r="5" fill="white"/>
-            </svg>
-            <span id="driveSpeed" hidden></span>
-            <span class="drive-hint">Drag to drive<br>Release to stop</span>
-          </div>
-        </div>
-        <div class="speed-row">
-          <label class="small" for="speedSlider">Speed</label>
-          <input id="speedSlider" type="range" min="20" max="160" step="10" value="80">
-          <span id="speedVal" class="small speed-val">80 RPM</span>
-        </div>
+        <button id="tiltBtn" class="tilt-btn" type="button" hidden disabled
+                aria-label="Hold to drive with phone tilt">
+          <span id="tiltStatus" class="tilt-status" aria-live="polite">Connect first</span>
+        </button>
       </div>
     </div>
 

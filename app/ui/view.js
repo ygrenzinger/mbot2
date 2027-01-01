@@ -142,8 +142,7 @@ export function bind(controller) {
     setTiltUi,
     tiltAvailable,
     syncTiltIdleUi,
-    resetStick,
-    resetTilt,
+    resetInputs,
     stopDriving,
     emergencyStop,
   } = bindInputs({ $, controller, log, isReady: () => connected });
@@ -219,16 +218,14 @@ export function bind(controller) {
 
   function visibility() {
     if (document.hidden) {
-      resetStick();
-      resetTilt();
+      resetInputs();
     } else if (connected) requestWakeLock();
     controller.activity(!document.hidden, activeTab === "control");
   }
   document.addEventListener("visibilitychange", visibility);
   window.addEventListener("pageshow", visibility);
   function handlePageExit() {
-    resetStick();
-    resetTilt();
+    resetInputs();
     controller.activity(false, false);
   }
   window.addEventListener("pagehide", handlePageExit);
@@ -267,14 +264,12 @@ export function bind(controller) {
       deviceNameEl.textContent = state.name;
       if (connected) requestWakeLock();
       else {
-        resetStick();
-        resetTilt();
+        resetInputs();
         releaseWakeLock();
       }
     }
     if (prev.source && !state.source) {
-      resetStick();
-      resetTilt();
+      resetInputs();
     }
     if (state.tiltError) setTiltUi("error", state.tiltError);
     setBattery(state.battery);

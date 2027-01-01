@@ -8,10 +8,12 @@
   --muted: #8b98a5;
   --accent: #3b82f6;
   --danger: #dc2626;
-  --ok: #22c55e;
-  --warn: #f59e0b;
-  --stick-size: min(78vw, clamp(240px, 38svh, 300px));
-  --topbar-h: 104px;
+  --gap: clamp(6px, 1.2svh, 12px);
+  --gutter: max(12px, env(safe-area-inset-left), env(safe-area-inset-right));
+  --stop-height: clamp(48px, 7svh, 56px);
+  --stop-space: calc(var(--stop-height) + 2 * var(--gap));
+  --available: calc(100svh - var(--topbar-h) - env(safe-area-inset-bottom) - 2 * var(--gap));
+  --topbar-h: 53px;
 }
 * {
   box-sizing: border-box;
@@ -46,7 +48,7 @@ body {
 .topbar-inner {
   max-width: 1100px;
   margin: 0 auto;
-  padding: 8px 12px;
+  padding: 4px var(--gutter);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -76,15 +78,14 @@ body {
   position: fixed;
   inset: auto 0 0;
   z-index: 20;
-  padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+  padding: var(--gap) var(--gutter) calc(var(--gap) + env(safe-area-inset-bottom));
   background: var(--bg);
-  border-top: 1px solid var(--border);
 }
 .stop-bar button {
   display: block;
   width: min(100%, 560px);
   margin: auto;
-  height: 56px;
+  height: var(--stop-height);
   font-size: 20px;
   letter-spacing: 0.1em;
 }
@@ -94,7 +95,7 @@ body {
 .page {
   max-width: 1100px;
   margin: 0 auto;
-  padding: 12px 12px calc(88px + env(safe-area-inset-bottom));
+  padding: var(--gap) var(--gutter) calc(var(--stop-space) + env(safe-area-inset-bottom));
 }
 .tabpanel {
   display: grid;
@@ -116,15 +117,9 @@ body {
   flex-wrap: wrap;
   min-width: 0;
 }
-.grow {
-  flex: 1;
-}
 .status {
   font-size: 13px;
   color: var(--muted);
-}
-.status b {
-  color: var(--text);
 }
 .pill {
   display: inline-block;
@@ -181,9 +176,53 @@ button.danger {
   font-size: 13px;
 }
 
+/* Shared driving controls. Reserve the measured header and fixed STOP first. */
 .control-grid {
   max-width: 560px;
-  grid-template-areas: "distance" "drive" "extras" "warn";
+}
+.dashboard {
+  display: grid;
+  gap: var(--gap);
+  grid-template-areas: "distance" "tools" "pad";
+  grid-template-rows: auto auto minmax(120px, 1fr);
+  height: min(660px, var(--available) - var(--stop-space));
+}
+.dashboard .card { padding: clamp(6px, 1.3svh, 12px); }
+.drive-tools {
+  grid-area: tools;
+  min-height: clamp(100px, 18svh, 180px);
+  display: grid;
+  grid-template-columns: clamp(90px, 34%, 170px) minmax(0, 1fr);
+  grid-template-areas: "dial modes" "dial speed";
+  gap: 4px var(--gap);
+  align-items: center;
+}
+.drive-pad {
+  grid-area: pad;
+  container-type: size;
+  display: grid;
+  place-items: center;
+}
+
+/* In landscape the fixed STOP occupies the foot of the left column. */
+@media (orientation: landscape) {
+  body {
+    --panel-width: min(100vw - 2 * var(--gutter), 880px);
+    --pad-width: min(400px, max(120px, var(--panel-width) - 280px), var(--available));
+  }
+  .control-grid { max-width: var(--panel-width); }
+  .drive-tools { min-height: 0; }
+  .dashboard {
+    height: min(var(--available), 480px);
+    grid-template-columns: minmax(0, 1fr) var(--pad-width);
+    grid-template-rows: auto minmax(98px, 1fr) var(--stop-space);
+    grid-template-areas: "distance pad" "tools pad" ". pad";
+  }
+  body:has(#panelControl:not([hidden])) .stop-bar {
+    left: calc((100% - var(--panel-width)) / 2);
+    width: calc(var(--panel-width) - var(--pad-width) - var(--gap));
+    padding-inline: 0;
+  }
 }
 .modes {
   display: grid;
@@ -191,39 +230,30 @@ button.danger {
   background: var(--bg);
   border-radius: 12px;
   padding: 3px;
-  margin-bottom: 12px;
+  grid-area: modes;
 }
 .modes button {
+  padding-inline: 4px;
   background: transparent;
   border: none;
   font-weight: 600;
 }
 .modes [aria-pressed="true"] { background: #2563eb; }
-#stickHint { grid-area: hint; text-align: center; }
 .extras-card summary { cursor: pointer; }
 .extras-card[open] summary { margin-bottom: 12px; }
 .distance-card {
   grid-area: distance;
   display: grid;
-  gap: 8px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: "reading state alert" "reading meter alert";
+  align-items: center;
+  gap: 4px var(--gap);
   background: linear-gradient(135deg, #1a2027, #1c2632);
 }
-.distance-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-width: 0;
-}
-.distance-label {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  color: var(--muted);
-  white-space: nowrap;
-}
 .distance-state {
-  flex: 0 1 auto;
+  grid-area: state;
+  justify-self: start;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -251,15 +281,8 @@ button.danger {
   background: #450a0a;
   color: #fca5a5;
 }
-.distance-body {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-}
 .distance-reading {
-  flex: 0 0 auto;
-  min-width: 4.5ch;
+  grid-area: reading;
   display: flex;
   align-items: baseline;
   gap: 3px;
@@ -267,7 +290,7 @@ button.danger {
   line-height: 1;
 }
 .distance-value {
-  font-size: 30px;
+  font-size: clamp(21px, 4svh, 30px);
   font-weight: 700;
 }
 .distance-unit {
@@ -276,8 +299,8 @@ button.danger {
   color: var(--muted);
 }
 .distance-track {
-  flex: 1 1 auto;
-  height: 10px;
+  grid-area: meter;
+  height: 6px;
   min-width: 0;
   border-radius: 999px;
   background: #0c1116;
@@ -297,21 +320,11 @@ button.danger {
 .distance-card.stale .distance-track {
   opacity: 0.45;
 }
-@media (max-width: 360px) {
-  .distance-body {
-    gap: 6px;
-  }
-  .distance-value {
-    font-size: 24px;
-  }
-  .distance-body .distance-tool {
-    padding-inline: 6px;
-  }
-}
 .distance-tool {
-  white-space: nowrap;
+  grid-area: alert;
+  max-width: clamp(88px, 34vmin, 150px);
   min-height: 36px;
-  padding: 5px 10px;
+  padding: 3px 6px;
   font-size: 12px;
   font-weight: 600;
   border-radius: 999px;
@@ -322,32 +335,22 @@ button.danger {
   border-color: var(--accent);
   background: #1e3a5f;
 }
-.control-grid .warn {
-  grid-area: warn;
-}
-.control-slot {
-  grid-area: stick;
-  height: calc(var(--stick-size) + 25px);
-  display: grid;
-  grid-template-rows: minmax(0, 1fr) clamp(56px, 30%, 96px);
-  gap: 10px;
-  min-width: 0;
-}
 .drive-display {
-  grid-row: 1;
+  grid-area: dial;
+  contain: size;
+  align-self: stretch;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  padding: 0;
+  text-align: center;
+  gap: 3px;
+  min-height: 0;
   pointer-events: none;
 }
-.hold-label { display: none; }
-.tilt-btn:has(.tilt-status[data-state="active"]) .hold-label {
-  display: block;
-  font-weight: 600;
-}
+.drive-hint { line-height: 1.1; }
+#driveSpeed:not([hidden]) + .drive-hint,
+.dashboard:has(.stick[hidden]) .drive-hint { display: none; }
 .tilt-btn {
   width: 100%;
   min-height: 0;
@@ -374,43 +377,22 @@ button.danger {
 }
 .tilt-btn > * { pointer-events: none; }
 .drive-dial {
-  width: min(100%, 190px);
-  height: 100%;
+  width: 100%;
+  height: calc(100% - 30px);
   min-height: 0;
 }
-#driveSpeed { color: var(--text); }
 #driveSpeed, .tilt-status {
-  font-size: 14px;
+  font-size: clamp(13px, 1.6vw, 16px);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
-.tilt-status:empty { display: none; }
 .tilt-status[data-state="error"] {
   color: #fca5a5;
 }
-.drive-card {
-  grid-area: drive;
-}
-.extras-card {
-  grid-area: extras;
-}
-
-/* 360 touch stick / drive */
-.drive-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-areas:
-    "hint"
-    "stick"
-    "speed";
-  gap: 10px 14px;
-  align-items: center;
-}
 .stick {
-  grid-area: stick;
   position: relative;
-  width: var(--stick-size);
-  height: var(--stick-size);
+  width: min(100cqw, 100cqh);
+  aspect-ratio: 1;
   border-radius: 50%;
   background: radial-gradient(
     circle at 50% 50%,
@@ -424,7 +406,6 @@ button.danger {
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
-  justify-self: center;
 }
 .stick-hints {
   position: absolute;
@@ -479,13 +460,14 @@ button.danger {
 }
 .speed-row {
   grid-area: speed;
+  min-width: 0;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
 }
 .speed-val {
-  min-width: 48px;
+  min-width: 52px;
   text-align: right;
 }
 input[type="range"] {
@@ -581,11 +563,6 @@ label.check {
   font-size: 13px;
   color: var(--muted);
 }
-.grid2 {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 8px;
-}
 
 @media (min-width: 820px) {
   .system-grid {
@@ -602,174 +579,5 @@ label.check {
   }
   #log {
     height: min(70dvh, 560px);
-  }
-}
-
-/* Reserve room for both bars and the speed control on short phones. */
-@media (max-height: 740px) {
-  :root {
-    --safe-y: calc(env(safe-area-inset-top) + env(safe-area-inset-bottom));
-    --stick-size: min(76vw, 260px, max(140px, 100svh - 334px - var(--safe-y)));
-  }
-  .topbar-inner { padding-block: 4px; }
-  .page { padding-top: 6px; }
-  .control-grid { gap: 6px; }
-  .control-grid .card { padding: 8px; }
-  .distance-card, .drive-grid { gap: 4px; }
-  .modes { margin-bottom: 6px; }
-  .control-slot { height: calc(var(--stick-size) + 19px); }
-  .stop-bar { padding-top: 4px; }
-  .stop-bar button { height: 48px; }
-}
-
-.drive-hint { display: none; }
-#stickHint #driveSpeed[hidden] + .drive-hint { display: block; }
-@media (orientation: portrait), (min-height: 601px) {
-  #stickHint .drive-display {
-    height: clamp(64px, 100svh - 680px, 116px);
-    flex-direction: row;
-    gap: 14px;
-  }
-  #stickHint .drive-dial { width: auto; }
-  .stick {
-    width: min(var(--stick-size), max(100px, 100svh - 382px - var(--safe-y, 0px)));
-    height: auto;
-    aspect-ratio: 1;
-  }
-}
-/* Share the top row so the pad can use the full remaining height. */
-@media (orientation: portrait) and (max-height: 740px) {
-  .drive-card {
-    --pad-height: clamp(120px, 100svh - 316px - var(--safe-y), 300px);
-    display: grid;
-    grid-template-columns: 90px minmax(0, 1fr);
-    grid-template-areas:
-      "hint modes"
-      "hint speed"
-      "stick stick";
-    align-items: center;
-    gap: 6px 10px;
-  }
-  .drive-grid, .control-slot { display: contents; }
-  .tilt-btn { grid-area: stick; height: var(--pad-height); }
-  .drive-card .modes { grid-area: modes; margin: 0; }
-  .modes button { padding-inline: 5px; }
-  :is(#stickHint, .control-slot) .drive-display {
-    grid-area: hint;
-    height: 90px;
-    flex-direction: column;
-    gap: 3px;
-  }
-  :is(#stickHint, .control-slot) .drive-dial { width: 100%; }
-  #driveSpeed { font-size: 13px; }
-  .stick {
-    width: min(100%, var(--pad-height));
-  }
-}
-
-/* Put the pad beside the mode and speed controls in landscape. */
-@media (orientation: landscape) and (max-height: 600px) {
-  :root {
-    --landscape-size: min(40vw, 300px, max(120px, 100svh - 148px - var(--safe-y)));
-    --stick-size: var(--landscape-size);
-  }
-  .control-grid {
-    max-width: 760px;
-    grid-template-columns: minmax(0, 1fr) var(--stick-size);
-    grid-template-areas:
-      "distance stick"
-      "modes    stick"
-      "hint     stick"
-      "speed    stick"
-      "extras   extras"
-      "warn     warn";
-    align-items: center;
-    column-gap: 16px;
-  }
-  .extras-card { margin-top: 24px; }
-  .drive-card, .drive-grid, .distance-head, .distance-body { display: contents; }
-  .distance-card {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    grid-template-areas:
-      "reading state alert"
-      "reading meter alert";
-    align-items: center;
-    column-gap: 10px;
-  }
-  .distance-label { display: none; }
-  .distance-reading { grid-area: reading; min-width: 0; }
-  .distance-value { font-size: 24px; }
-  .distance-state { grid-area: state; justify-self: start; max-width: 100%; }
-  .distance-track { grid-area: meter; height: 6px; }
-  .distance-tool { grid-area: alert; padding-inline: 8px; }
-  @media (max-width: 620px) {
-    .distance-card { column-gap: 6px; }
-    .distance-tool { white-space: normal; width: 84px; padding: 3px; }
-    .distance-value { font-size: 21px; }
-  }
-  #stickHint { display: contents; }
-  .modes { grid-area: modes; margin: 0; }
-  .modes button { padding-inline: 4px; }
-  .control-slot { display: contents; }
-  .tilt-btn {
-    grid-area: stick;
-    height: var(--stick-size);
-    justify-content: center;
-  }
-  .drive-display {
-    grid-area: hint;
-    flex-direction: row;
-    gap: 14px;
-    padding: 0;
-    height: clamp(64px, var(--landscape-size) - 154px, 144px);
-  }
-  .drive-dial { width: auto; height: 100%; }
-  #driveSpeed { font-size: 17px; }
-
-  /* On short screens share the lower rows with the selector and slider. */
-  @media (max-height: 380px) {
-    .control-grid {
-      grid-template-columns: 92px minmax(0, 1fr) var(--stick-size);
-      grid-template-areas:
-        "distance distance stick"
-        "hint     modes    stick"
-        "hint     speed    stick"
-        "extras   extras   extras"
-        "warn     warn     warn";
-      column-gap: 10px;
-    }
-    .drive-display {
-      flex-direction: column;
-      height: clamp(84px, var(--landscape-size) - 74px, 140px);
-      gap: 3px;
-    }
-    .drive-dial { width: 100%; min-height: 0; }
-    #driveSpeed { font-size: 13px; white-space: nowrap; }
-  }
-
-}
-
-/* Both drive modes share the space alongside the fixed stop bar. */
-@media (orientation: landscape) and (max-height: 600px) {
-  body:has(#panelControl:not([hidden])) {
-    --drive-width: min(100vw - 24px, 880px);
-    --pad-gap: 12px;
-    --pad-size: min(100svh - 70px - var(--safe-y), 400px, var(--drive-width) - 280px);
-    --stick-size: var(--pad-size);
-
-    .control-grid {
-      max-width: var(--drive-width);
-      column-gap: var(--pad-gap);
-    }
-    .speed-row { margin-bottom: 56px; }
-    @media (max-height: 380px) {
-      .drive-display { margin-bottom: 56px; }
-    }
-    .stop-bar {
-      left: calc((100% - var(--drive-width)) / 2);
-      width: calc(var(--drive-width) - var(--pad-size) - var(--pad-gap));
-      padding-inline: 0;
-    }
-    .extras-card { margin-top: max(12px, 100svh - var(--pad-size) - 60px); }
   }
 }

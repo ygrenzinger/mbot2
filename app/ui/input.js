@@ -19,8 +19,6 @@ export function bindInputs({ $, controller, log, isReady }) {
     baseGamma: 0,
     screenAngle: 0,
     listenStartAt: 0,
-    lastEventAt: 0,
-
     lastLogAt: 0,
     x: 0,
     y: 0,
@@ -53,26 +51,25 @@ export function bindInputs({ $, controller, log, isReady }) {
     controller.update("stick", stickState);
     if (stickState.pointerId !== null) renderDrive(stickState);
   }
-  function resetStick() {
+  function resetInputs() {
     stickState.pointerId = null;
     stickState.x = 0;
     stickState.y = 0;
     stickEl.classList.remove("active");
     stickKnob.style.transform = "";
+    resetTilt();
     clearDriveDisplay();
   }
 
   function stopDriving() {
-    resetStick();
-    resetTilt();
+    resetInputs();
     controller.release();
   }
   function selectMode(tilt) {
     if (stickEl.hidden === tilt) return;
     stopDriving();
-    stickEl.hidden = $("stickHint").hidden = tilt;
-    $("controlSlot").hidden = !tilt;
-    $(tilt ? "controlSlot" : "stickHint").prepend($("driveDisplay"));
+    stickEl.hidden = tilt;
+    tiltBtn.hidden = !tilt;
     $("stickMode").setAttribute("aria-pressed", String(!tilt));
     $("tiltMode").setAttribute("aria-pressed", String(tilt));
   }
@@ -80,8 +77,7 @@ export function bindInputs({ $, controller, log, isReady }) {
   $("tiltMode").addEventListener("click", () => selectMode(true));
 
   function emergencyStop() {
-    resetStick();
-    resetTilt();
+    resetInputs();
     controller.emergencyStop();
   }
   function onStickPointerDown(event) {
@@ -108,8 +104,7 @@ export function bindInputs({ $, controller, log, isReady }) {
 
   function onStickPointerEnd(event) {
     if (event.pointerId !== stickState.pointerId) return;
-    resetStick();
-    stopDriving(false);
+    stopDriving();
   }
 
   stickEl.addEventListener("pointerdown", onStickPointerDown);
@@ -120,8 +115,7 @@ export function bindInputs({ $, controller, log, isReady }) {
   stickEl.addEventListener("contextmenu", (e) => e.preventDefault());
 
   // ---------------------------------------------------------------------------
-  // Tilt driving: hold the Tilt button while tilting the phone.
-  // beta/gamma deltas from the press-down pose -> screen-aligned x/y -> stick.
+  // Shared command feedback for both inputs.
   // ---------------------------------------------------------------------------
   function renderDrive(vector) {
     $("driveSpeed").hidden = false;
@@ -146,7 +140,6 @@ export function bindInputs({ $, controller, log, isReady }) {
   }
 
   function setTiltUi(state, text) {
-    if (state !== "active" && stickState.pointerId === null) clearDriveDisplay();
     tiltStatusEl.textContent = text;
     tiltStatusEl.dataset.state = state;
     tiltBtn.classList.toggle(
@@ -185,9 +178,7 @@ export function bindInputs({ $, controller, log, isReady }) {
     tiltState.calibrated = false;
     tiltState.x = 0;
     tiltState.y = 0;
-    tiltState.lastEventAt = 0;
     tiltState.listenStartAt = 0;
-
     tiltState.lastLogAt = 0;
     tiltBtn.classList.remove("active");
     if (pid !== null) {
@@ -203,7 +194,7 @@ export function bindInputs({ $, controller, log, isReady }) {
   function failTilt(message) {
     if (tiltState.pointerId === null) return;
     log("Tilt stopped: " + message, "log-err");
-    stopDriving(false);
+    stopDriving();
     setTiltUi("error", message);
   }
 
@@ -220,7 +211,6 @@ export function bindInputs({ $, controller, log, isReady }) {
       return;
     }
     const now = performance.now();
-    tiltState.lastEventAt = now;
     const angle = getScreenAngle();
 
     if (!tiltState.calibrated || angle !== tiltState.screenAngle) {
@@ -231,7 +221,7 @@ export function bindInputs({ $, controller, log, isReady }) {
       tiltState.calibrated = true;
       tiltState.x = 0;
       tiltState.y = 0;
-      setTiltUi("active", "");
+      setTiltUi("active", "Release to stop");
       renderDrive(tiltState);
       log(
         `Tilt neutral calibrated at beta=${beta.toFixed(1)} gamma=${gamma.toFixed(1)} (screen ${angle}°)` +
@@ -258,7 +248,6 @@ export function bindInputs({ $, controller, log, isReady }) {
     tiltState.listening = true;
     tiltState.calibrated = false;
     tiltState.listenStartAt = performance.now();
-    tiltState.lastEventAt = 0;
 
     tiltState.lastLogAt = 0;
     window.addEventListener("deviceorientation", onDeviceOrientation);
@@ -333,7 +322,7 @@ export function bindInputs({ $, controller, log, isReady }) {
 
   function onTiltPointerEnd(event) {
     if (event.pointerId !== tiltState.pointerId) return;
-    stopDriving(false);
+    stopDriving();
   }
 
   tiltBtn.addEventListener("pointerdown", onTiltPointerDown);
@@ -348,8 +337,7 @@ export function bindInputs({ $, controller, log, isReady }) {
     setTiltUi,
     tiltAvailable,
     syncTiltIdleUi,
-    resetStick,
-    resetTilt,
+    resetInputs,
     stopDriving,
     emergencyStop,
   };
