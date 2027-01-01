@@ -1,4 +1,4 @@
-import { tiltVector } from "../core/motion.js";
+import { tiltVector, wheels } from "../core/motion.js";
 export function bindInputs({ $, controller, log, isReady }) {
   const STICK_DEADZONE = 0.12; // fraction of stick radius
   const TILT_FIRST_EVENT_MS = 1200;
@@ -20,7 +20,7 @@ export function bindInputs({ $, controller, log, isReady }) {
     screenAngle: 0,
     listenStartAt: 0,
     lastEventAt: 0,
-    lastStatusAt: 0,
+
     lastLogAt: 0,
     x: 0,
     y: 0,
@@ -35,7 +35,9 @@ export function bindInputs({ $, controller, log, isReady }) {
       dx = (dx / dist) * radius;
       dy = (dy / dist) * radius;
     }
-    stickKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+    // Keep the knob inside the pad without changing the drive vector.
+    const travel = 1 - stickKnob.offsetWidth / rect.width;
+    stickKnob.style.transform = `translate(${dx * travel}px, ${dy * travel}px)`;
     const nx = dx / radius;
     const ny = -dy / radius; // screen y is down; forward is up
     const mag = Math.min(1, Math.hypot(nx, ny));
@@ -49,6 +51,7 @@ export function bindInputs({ $, controller, log, isReady }) {
     }
 
     controller.update("stick", stickState);
+    if (stickState.pointerId !== null) renderDrive(stickState);
   }
   function resetStick() {
     stickState.pointerId = null;
@@ -56,6 +59,7 @@ export function bindInputs({ $, controller, log, isReady }) {
     stickState.y = 0;
     stickEl.classList.remove("active");
     stickKnob.style.transform = "";
+    clearDriveDisplay();
   }
 
   function stopDriving() {
@@ -63,6 +67,18 @@ export function bindInputs({ $, controller, log, isReady }) {
     resetTilt();
     controller.release();
   }
+  function selectMode(tilt) {
+    if (stickEl.hidden === tilt) return;
+    stopDriving();
+    stickEl.hidden = $("stickHint").hidden = tilt;
+    $("controlSlot").hidden = !tilt;
+    $(tilt ? "controlSlot" : "stickHint").prepend($("driveDisplay"));
+    $("stickMode").setAttribute("aria-pressed", String(!tilt));
+    $("tiltMode").setAttribute("aria-pressed", String(tilt));
+  }
+  $("stickMode").addEventListener("click", () => selectMode(false));
+  $("tiltMode").addEventListener("click", () => selectMode(true));
+
   function emergencyStop() {
     resetStick();
     resetTilt();
@@ -107,7 +123,30 @@ export function bindInputs({ $, controller, log, isReady }) {
   // Tilt driving: hold the Tilt button while tilting the phone.
   // beta/gamma deltas from the press-down pose -> screen-aligned x/y -> stick.
   // ---------------------------------------------------------------------------
+  function renderDrive(vector) {
+    $("driveSpeed").hidden = false;
+    const limit = Number($("speedSlider").value);
+    const { left, right } = wheels(vector, limit);
+    const peak = Math.max(Math.abs(left), Math.abs(right));
+    const angle = Math.atan2(vector.x, vector.y) * 180 / Math.PI;
+    $("driveArrow").setAttribute("transform", `rotate(${angle} 60 60)`);
+    $("driveArrow").setAttribute("opacity", peak ? "1" : "0");
+    $("driveArc").setAttribute("stroke-dasharray", `${100 * peak / limit} 100`);
+    $("driveSpeed").textContent = `${Math.round(peak)} RPM peak`;
+  }
+  $("speedSlider").addEventListener("input", () => {
+    if (tiltState.calibrated) renderDrive(tiltState);
+    else if (stickState.pointerId !== null) renderDrive(stickState);
+  });
+
+  function clearDriveDisplay() {
+    $("driveSpeed").hidden = true;
+    $("driveArrow").setAttribute("opacity", "0");
+    $("driveArc").setAttribute("stroke-dasharray", "0 100");
+  }
+
   function setTiltUi(state, text) {
+    if (state !== "active" && stickState.pointerId === null) clearDriveDisplay();
     tiltStatusEl.textContent = text;
     tiltStatusEl.dataset.state = state;
     tiltBtn.classList.toggle(
@@ -119,7 +158,7 @@ export function bindInputs({ $, controller, log, isReady }) {
   function syncTiltIdleUi() {
     if (!tiltAvailable) setTiltUi("error", "Tilt unavailable");
     else if (!isReady()) setTiltUi("off", "Connect first");
-    else setTiltUi("idle", "Hold to drive");
+    else setTiltUi("idle", "Press & hold");
   }
 
   function getScreenAngle() {
@@ -148,7 +187,7 @@ export function bindInputs({ $, controller, log, isReady }) {
     tiltState.y = 0;
     tiltState.lastEventAt = 0;
     tiltState.listenStartAt = 0;
-    tiltState.lastStatusAt = 0;
+
     tiltState.lastLogAt = 0;
     tiltBtn.classList.remove("active");
     if (pid !== null) {
@@ -192,7 +231,8 @@ export function bindInputs({ $, controller, log, isReady }) {
       tiltState.calibrated = true;
       tiltState.x = 0;
       tiltState.y = 0;
-      setTiltUi("active", "Hold & tilt");
+      setTiltUi("active", "");
+      renderDrive(tiltState);
       log(
         `Tilt neutral calibrated at beta=${beta.toFixed(1)} gamma=${gamma.toFixed(1)} (screen ${angle}°)` +
           (orientationChanged ? " — screen orientation changed" : ""),
@@ -204,12 +244,7 @@ export function bindInputs({ $, controller, log, isReady }) {
     }
     Object.assign(tiltState, tiltVector(tiltState, beta, gamma, angle));
     controller.update("tilt", tiltState);
-    if (now - tiltState.lastStatusAt >= 100) {
-      tiltState.lastStatusAt = now;
-      const fx = (tiltState.x >= 0 ? "+" : "") + tiltState.x.toFixed(2);
-      const fy = (tiltState.y >= 0 ? "+" : "") + tiltState.y.toFixed(2);
-      setTiltUi("active", `x ${fx} · y ${fy}`);
-    }
+    if (tiltState.calibrated) renderDrive(tiltState);
     if ($("verboseChk").checked && now - tiltState.lastLogAt >= 500) {
       tiltState.lastLogAt = now;
       log(
@@ -224,7 +259,7 @@ export function bindInputs({ $, controller, log, isReady }) {
     tiltState.calibrated = false;
     tiltState.listenStartAt = performance.now();
     tiltState.lastEventAt = 0;
-    tiltState.lastStatusAt = 0;
+
     tiltState.lastLogAt = 0;
     window.addEventListener("deviceorientation", onDeviceOrientation);
     tiltState.watchdogTimer = setInterval(() => {

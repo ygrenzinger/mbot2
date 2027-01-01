@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>mBot2 BLE Control Spike</title>
+<title>mBot2 Control</title>
 <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
@@ -11,25 +11,19 @@
   <div class="topbar-inner">
     <div class="brand">
       <span class="brand-title">mBot2</span>
-      <span id="appVersion" class="pill" aria-label="Application version">1.00</span>
       <span id="statusPill" class="pill">disconnected</span>
-      <span id="deviceName" class="status"></span>
       <span id="battery" class="pill">🔋 –</span>
     </div>
-    <div class="tabs" role="tablist" aria-label="Sections">
-      <button id="tabControl" class="tab active" role="tab" aria-selected="true" aria-controls="panelControl" data-tab="control">Control</button>
-      <button id="tabSystem" class="tab" role="tab" aria-selected="false" aria-controls="panelSystem" data-tab="system">System</button>
-    </div>
     <div class="actions">
-      <button id="stopTopBtn" class="danger stop-top" disabled aria-label="Stop" title="Stop">🛑</button>
-      <button id="connectBtn" class="primary">🔌 Connect</button>
-      <button id="disconnectBtn" disabled hidden>🔌 Disconnect</button>
+      <button id="connectBtn" class="primary">Connect</button>
+      <button id="disconnectBtn" disabled hidden>Disconnect</button>
+      <button id="systemToggle" aria-controls="panelSystem" aria-expanded="false">System</button>
     </div>
   </div>
 </header>
 
 <main class="page">
-  <section id="panelControl" class="tabpanel control-grid" role="tabpanel" aria-labelledby="tabControl">
+  <section id="panelControl" class="tabpanel control-grid" aria-label="Control">
     <div class="card distance-card" id="distanceCard">
       <div class="distance-head">
         <span class="distance-label">DISTANCE AHEAD</span>
@@ -50,25 +44,19 @@
       </div>
     </div>
 
-    <div class="warn">
-      Safety: lift the robot so its wheels are off the ground before driving.
-      Connects to the first device whose name starts with <code>Makeblock</code>.
-      Close mBlock / phone apps / Mac BLE tools first (only one BLE central at a time).
-    </div>
-
-    <!-- Hold-to-drive phone tilt control (second way to drive besides the touch pad). -->
-    <div class="card control-slot" id="controlSlot">
-      <button id="tiltBtn" class="tilt-btn" type="button" disabled
-              aria-label="Hold to drive with phone tilt">
-        <span class="tilt-icon" aria-hidden="true">📱</span>
-        <span class="tilt-title">Tilt</span>
-        <span class="tilt-sub">Press &amp; hold</span>
-      </button>
-      <div id="tiltStatus" class="tilt-status small" aria-live="polite">Connect first</div>
-    </div>
-
     <div class="card drive-card">
+      <div class="modes" role="group" aria-label="Drive mode">
+        <button id="stickMode" aria-pressed="true">Joystick</button>
+        <button id="tiltMode" aria-pressed="false">Tilt</button>
+      </div>
       <div class="drive-grid">
+        <div class="control-slot" id="controlSlot" hidden>
+          <button id="tiltBtn" class="tilt-btn" type="button" disabled
+                  aria-label="Hold to drive with phone tilt">
+            <span class="hold-label" aria-hidden="true">Release to stop</span>
+            <span id="tiltStatus" class="tilt-status" aria-live="polite">Connect first</span>
+          </button>
+        </div>
         <div class="stick" id="stick" role="application" aria-label="Drive pad: drag up for forward, down for backward, left or right to turn">
           <div class="stick-hints" aria-hidden="true">
             <span class="h-up">▲</span>
@@ -78,6 +66,21 @@
           </div>
           <div class="stick-knob" id="stickKnob"></div>
         </div>
+        <div id="stickHint" class="small">
+          <div id="driveDisplay" class="drive-display">
+            <svg class="drive-dial" viewBox="0 0 120 120" aria-hidden="true">
+              <circle cx="60" cy="60" r="55" fill="#121d2b" stroke="#374960" stroke-width="5"/>
+              <circle id="driveArc" cx="60" cy="60" r="55" fill="none" stroke="#60a5fa"
+                      stroke-width="5" pathLength="100" stroke-dasharray="0 100" transform="rotate(-90 60 60)"/>
+              <path d="M60 10v9 M60 101v9 M10 60h9 M101 60h9" stroke="#8ba1bc" stroke-width="2"/>
+              <circle cx="60" cy="60" r="30" fill="none" stroke="#374960" stroke-dasharray="2 4"/>
+              <path id="driveArrow" d="M60 23L80 85 60 74 40 85Z" fill="#93c5fd" opacity="0"/>
+              <circle cx="60" cy="60" r="5" fill="white"/>
+            </svg>
+            <span id="driveSpeed" hidden></span>
+            <span class="drive-hint">Drag to drive<br>Release to stop</span>
+          </div>
+        </div>
         <div class="speed-row">
           <label class="small" for="speedSlider">Speed</label>
           <input id="speedSlider" type="range" min="20" max="160" step="10" value="80">
@@ -86,7 +89,8 @@
       </div>
     </div>
 
-    <div class="card extras-card">
+    <details class="card extras-card">
+      <summary>Lights, sound &amp; display</summary>
       <div class="row">
         <button class="swatch" data-led="255,0,0" style="background:#ff0000" aria-label="Red LED"></button>
         <button class="swatch" data-led="0,255,0" style="background:#00ff00" aria-label="Green LED"></button>
@@ -99,11 +103,15 @@
         <input id="textInput" type="text" placeholder="Text for CyberPi screen" maxlength="60">
         <button id="textBtn">Send</button>
       </div>
-    </div>
+    </details>
+    <div class="warn">Lift wheels before testing. Close other Makeblock connections first.</div>
   </section>
 
-  <section id="panelSystem" class="tabpanel system-grid" role="tabpanel" aria-labelledby="tabSystem" hidden>
+  <section id="panelSystem" class="tabpanel system-grid" aria-label="System" hidden>
     <div class="card settings-card">
+      <span id="appVersion" class="pill" aria-label="Application version">1.00</span>
+      <span id="deviceName" class="status"></span>
+
       <div class="row">
         <label class="small" for="moduleSel">Drive module:</label>
         <select id="moduleSel">
@@ -133,6 +141,9 @@
     </div>
   </section>
 </main>
+<footer class="stop-bar">
+  <button id="stopTopBtn" class="danger" disabled>STOP</button>
+</footer>
 
 <script type="module" src="./main.js"></script>
 </body>

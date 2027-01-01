@@ -188,32 +188,18 @@ export function bind(controller) {
   });
 
   // ---------------------------------------------------------------------------
-  // Tabs: Control / System. Leaving Control always stops the robot.
-  // ---------------------------------------------------------------------------
   let activeTab = "control";
-  function selectTab(name) {
-    const prev = activeTab;
-    if (name !== "control" && prev === "control") stopDriving(false);
-    activeTab = name;
-    document.querySelectorAll(".tab").forEach((btn) => {
-      const selected = btn.dataset.tab === name;
-      btn.classList.toggle("active", selected);
-      btn.setAttribute("aria-selected", selected ? "true" : "false");
-    });
-    $("panelControl").hidden = name !== "control";
-    $("panelSystem").hidden = name !== "system";
-
-    controller.activity(!document.hidden, name === "control");
-  }
-  document.querySelectorAll(".tab").forEach((btn) => {
-    btn.addEventListener("click", () => selectTab(btn.dataset.tab));
-    btn.addEventListener("keydown", (e) => {
-      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-      e.preventDefault();
-      const next = btn.dataset.tab === "control" ? "system" : "control";
-      selectTab(next);
-      $(next === "control" ? "tabControl" : "tabSystem").focus();
-    });
+  const toggle = $("systemToggle");
+  toggle.addEventListener("click", () => {
+    const showSystem = activeTab === "control";
+    if (showSystem) stopDriving();
+    activeTab = showSystem ? "system" : "control";
+    $("panelControl").hidden = showSystem;
+    $("panelSystem").hidden = !showSystem;
+    toggle.textContent = showSystem ? "Control" : "System";
+    toggle.setAttribute("aria-expanded", String(showSystem));
+    controller.activity(!document.hidden, !showSystem);
+    window.scrollTo(0, 0);
   });
 
   // Keep the sticky log panel offset in sync with the top bar height.
