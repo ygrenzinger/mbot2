@@ -23,6 +23,7 @@ export function tiltVector(previous, beta, gamma, angle) {
   const screenY = roll * Math.sin(rad) + pitch * Math.cos(rad);
   const targetX = shapeTiltAxis(screenX);
   const targetY = shapeTiltAxis(screenY);
+  if (!targetX && !targetY) return { x: 0, y: 0 };
   tiltState.x += (targetX - tiltState.x) * TILT_SMOOTHING;
   tiltState.y += (targetY - tiltState.y) * TILT_SMOOTHING;
   if (Math.abs(tiltState.x) < 0.002) tiltState.x = 0;

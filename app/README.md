@@ -29,14 +29,14 @@ at a time**.
   (no advertisement service filter).
 - Connects, gets `FFE1` → `FFE2` (notify) + `FFE3` (write), enables notifications,
   sends the online handshake `f3 f6 03 00 0d 00 01 0e f4`, waits 500 ms.
-- Sends safety `motor_stop('all')` + `EM_stop('all')`, then queries
+- Sends safety `motor_stop('all')` + `EM_stop('all')`, installs and checks a RAM-only motor watchdog, then queries
   `cyberpi.get_battery()` with a mode-1 frame (go/no-go gate, logged).
 - Chunked writes (20 B chunks, `writeValueWithoutResponse` when available) on a
   serialized queue so frame chunks never interleave.
 - Ports `F3Parser` (byte-stream reassembly, same algorithm as `tool/ble_proto.py`).
 - Mode-1 queries time out after 2 s and match responses by `idx`; driving uses
   `mode=0` only at ~15 Hz (`TICK_MS = 66`) with "skip tick if write busy" and
-  immediate `EM_stop('all')` on pointer release, STOP button, page hide, and
+  priority brake on pointer release, STOP button, page hide, and
   disconnect best-effort.
 - Extras: LED colors/off, beep (`cyberpi.audio.play('prompt-tone')`), console
   text, battery poll every 5 s, Ping ×10 RTT, Self-test of live-mode module
@@ -46,9 +46,25 @@ at a time**.
 - Hold-to-drive **Tilt** button left of the pad as a second control method:
   press and hold to arm `deviceorientation`, calibrates neutral at press-down,
   maps forward/back + left/right tilt with deadzone/smoothing, and stops on
-  release, sensor stall (~300 ms), tab hide, or disconnect. Orientation changes
+  release, tab hide, or disconnect. A neutral hold needs no new readings.
+  During motion, steady accelerometer samples within 0.6 m/s² of the gravity
+  vector sampled at the last orientation update keep a fixed tilt valid.
+  Without either signal for 1 s the app releases tilt. A drive-loop pause of
+  500 ms or more releases either control and requires a new press. Screen changes
   while held trigger a fresh neutral calibration; touch and tilt cannot be
   active simultaneously.
+
+## Motor watchdog and connection checks
+
+The app queries the motor worker every 500 ms and disconnects after three
+consecutive failed checks. Each query has a 500 ms timeout. Only drive
+commands renew motion. The worker checks for expiry every 10 ms and calls
+`EM_stop('all')` when the last command is at least 500 ms old. A brake
+clears the expiry latch. The worker exits after 4 s without link checks.
+
+These are software timers. Firmware scheduling and physical braking add
+delay. The worker cannot protect against a frozen CyberPi. Keep wheels
+lifted for validation.
 
 ## Test procedure (robot wheels lifted first)
 

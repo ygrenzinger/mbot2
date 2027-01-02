@@ -6,7 +6,7 @@ export function driveController({ robot, clock, emit, track, allowed }) {
     maxRpm = 80,
     busy,
     moving = false,
-    lastInput,
+    lastTick,
     stats;
   function stop(force = false) {
     busy = null;
@@ -21,11 +21,13 @@ export function driveController({ robot, clock, emit, track, allowed }) {
   }
   function tick() {
     const now = clock.now();
-    if (source === "tilt" && now - lastInput > 300) {
+    if (now - lastTick >= 500) {
+      const inputWasTilt = source === "tilt";
       release();
-      emit({ tiltError: "Sensor stalled" });
+      if (inputWasTilt) emit({ tiltError: "Control paused" });
       return;
     }
+    lastTick = now;
     const speeds = wheels(vector, maxRpm);
     if (!speeds.active) return stop();
     if (busy) return;
@@ -53,10 +55,10 @@ export function driveController({ robot, clock, emit, track, allowed }) {
     update(input, { x, y }) {
       if (!allowed() || (source && source !== input)) return;
       vector = { x, y };
-      lastInput = clock.now();
       if (source) return;
+      lastTick = clock.now();
       source = input;
-      stats = { start: lastInput, last: lastInput, sent: 0, gap: 0 };
+      stats = { start: lastTick, last: lastTick, sent: 0, gap: 0 };
       emit({ source, tiltError: null });
       timer = clock.setInterval(tick, 66);
       tick();

@@ -88,7 +88,7 @@ test("drive maps chassis-relative wheel speeds to EM1 and inverted EM2", async (
     await robot.drive({ left, right });
     assert.equal(
       sent.at(-1).raw,
-      `cyberpi.mbot2.drive_speed(${em1}, ${em2})`,
+      `_drive(cyberpi.mbot2, ${em1}, ${em2})`,
       direction,
     );
   }
@@ -111,9 +111,9 @@ test("stop precedes telemetry and cancels unsent motion", async () => {
   assert.deepEqual(
     sent.map((x) => x.raw),
     [
-      "cyberpi.mbot2.drive_speed(30, -10)",
+      "_drive(cyberpi.mbot2, 30, -10)",
       "cyberpi.audio.play('prompt-tone')",
-      "cyberpi.mbot2.EM_stop('all')",
+      "_brake(cyberpi.mbot2)",
       "cyberpi.led.off('all')",
     ],
   );
@@ -124,6 +124,7 @@ function fixture(t) {
   const robot = {
     connect: async () => ({ battery: 60 }),
     readWallDetector: async () => 12,
+    heartbeat: async () => {},
     getDistance: async () => 12,
     setModule() {},
     disconnect() {},
@@ -150,7 +151,7 @@ for (const reason of ["release", "hidden", "stall", "tab"]) {
     c.update("tilt", { x: 0, y: 1 });
     assert.ok(events.includes("drive"));
     if (reason === "release") c.release();
-    else if (reason === "stall") t.mock.timers.tick(400);
+    else if (reason === "stall") t.mock.timers.tick(500);
     else c.activity(reason !== "hidden", reason !== "tab");
     assert.ok(events.includes("stop"));
     const count = events.length;
@@ -234,4 +235,32 @@ test("unsupported worker leaves wall detector off", async (t) => {
   await c.toggleWallDetector();
   assert.equal(state().wallDetectorPending, false);
   assert.equal(state().wallDetector, false);
+});
+
+test("500 ms heartbeats disconnect after three consecutive failures", async (t) => {
+  const { controller, robot, state } = fixture(t);
+  let count = 0;
+  robot.heartbeat = async () => {
+    if (++count !== 3) throw Error("timeout");
+  };
+  await controller.connect();
+  for (let i = 1; i <= 6; i++) {
+    t.mock.timers.tick(500);
+    await new Promise(setImmediate);
+    assert.equal(count, i);
+    assert.equal(state().status, i < 6 ? "ready" : "disconnected");
+  }
+  t.mock.timers.tick(500);
+  assert.equal(count, 6);
+});
+
+test("a short browser delay does not release a steady tilt", async (t) => {
+  const { controller, events } = fixture(t);
+  await controller.connect();
+  controller.update("tilt", { x: 0, y: 1 });
+  await new Promise(setImmediate);
+  t.mock.timers.tick(400);
+  assert.deepEqual(events, ["drive", "drive"]);
+  controller.release();
+  assert.equal(events.at(-1), "stop");
 });

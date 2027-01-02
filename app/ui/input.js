@@ -170,6 +170,7 @@ export function bindInputs({ $, controller, log, isReady }) {
       tiltState.watchdogTimer = null;
     }
     if (tiltState.listening) {
+      window.removeEventListener("devicemotion", onMotion);
       window.removeEventListener("deviceorientation", onDeviceOrientation);
       tiltState.listening = false;
     }
@@ -198,6 +199,19 @@ export function bindInputs({ $, controller, log, isReady }) {
     setTiltUi("error", message);
   }
 
+  // Some browsers only emit orientation when the angles change. Compare
+  // fresh accelerometer samples with gravity at the last known orientation.
+  let gravity, lastOrientation, lastSample;
+  function onMotion({ accelerationIncludingGravity: a }) {
+    if (!tiltState.calibrated || !a) return;
+    if (![a.x, a.y, a.z].every(Number.isFinite)) return;
+    const now = performance.now();
+    if (now - lastOrientation < 100) gravity = { x: a.x, y: a.y, z: a.z };
+    if (!gravity || Math.hypot(a.x, a.y, a.z) < 7) return;
+    if (Math.hypot(a.x - gravity.x, a.y - gravity.y, a.z - gravity.z) < 0.6)
+      lastSample = now;
+  }
+
   function onDeviceOrientation(event) {
     if (tiltState.pointerId === null) return;
     const beta = event.beta;
@@ -211,6 +225,8 @@ export function bindInputs({ $, controller, log, isReady }) {
       return;
     }
     const now = performance.now();
+    lastOrientation = lastSample = now;
+    gravity = null;
     const angle = getScreenAngle();
 
     if (!tiltState.calibrated || angle !== tiltState.screenAngle) {
@@ -250,6 +266,7 @@ export function bindInputs({ $, controller, log, isReady }) {
     tiltState.listenStartAt = performance.now();
 
     tiltState.lastLogAt = 0;
+    window.addEventListener("devicemotion", onMotion);
     window.addEventListener("deviceorientation", onDeviceOrientation);
     tiltState.watchdogTimer = setInterval(() => {
       if (tiltState.pointerId !== pointerId) return;
@@ -257,6 +274,8 @@ export function bindInputs({ $, controller, log, isReady }) {
       if (!tiltState.calibrated) {
         if (now - tiltState.listenStartAt > TILT_FIRST_EVENT_MS)
           failTilt("No orientation data");
+      } else if ((tiltState.x || tiltState.y) && now - lastSample >= 1000) {
+        failTilt("Tilt data unavailable");
       }
     }, 100);
   }

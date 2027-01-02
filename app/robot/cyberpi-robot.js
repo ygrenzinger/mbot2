@@ -1,3 +1,4 @@
+import { installWatchdog } from "./motor-watchdog.js";
 import { wallDetectorCommands } from "./wall-detector.js";
 function modCall(mod, fn, args) {
   if (mod === "mbot2") return `import mbot2;mbot2.${fn}(${args})`;
@@ -99,17 +100,22 @@ export function createRobot(session, log = () => {}) {
       const name = await session.open(lost);
       await send(modCall(mod, "motor_stop", "'all'"));
       await send(modCall(mod, "EM_stop", "'all'"));
+      await installWatchdog(read);
       return { name, battery: await getBattery() };
     },
     disconnect: session.close,
+    async heartbeat() {
+      if ((await read("_motor_ping()", 500)) !== 1)
+        throw Error("Motor watchdog unavailable or expired");
+    },
     getBattery,
     ...wallDetectorCommands(read),
     getDistance: () => read("cyberpi.ultrasonic2.get(1)", 1500),
     // EM1 drives the left wheel. EM2 drives the inverted right wheel.
     // Convert chassis-relative speeds to motor signs at this boundary.
     drive: ({ left, right }) =>
-      send(modCall(mod, "drive_speed", [left, -right].join(", ")), 0, "drive"),
-    stop: () => send(modCall(mod, "EM_stop", "'all'"), 0, "stop"),
+      send(`_drive(${mod === "mbot2" ? "__import__('mbot2')" : mod}, ${left}, ${-right})`, 0, "drive"),
+    stop: () => send("_brake(cyberpi.mbot2)", 0, "stop"),
     sendLed,
     ledOff,
     beep,

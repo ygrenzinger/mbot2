@@ -2,8 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { bindInputs } from "../ui/input.js";
 
-function setup(t) {
-  globalThis.window = {};
+function setup(t, browser = {}) {
+  globalThis.window = browser;
   t.after(() => delete globalThis.window);
   const elements = {};
   function $(id) {
@@ -23,7 +23,7 @@ function setup(t) {
     release: () => calls.push("release"),
     emergencyStop: () => calls.push("stop"),
   };
-  const inputs = bindInputs({ $, controller, isReady: () => true });
+  const inputs = bindInputs({ $, controller, log() {}, isReady: () => true });
   const pointer = { pointerId: 1, clientX: 120, clientY: 0, preventDefault() {} };
   $("speedSlider").value = 80;
   return { $, inputs, pointer, calls };
@@ -64,3 +64,32 @@ for (const end of ["pointerup", "pointercancel", "lostpointercapture", "stop"]) 
     assert.equal($("stickKnob").style.transform, "");
   });
 }
+
+test("neutral and steady tilt survive quiet orientation, lost samples stop motion", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "Date"] });
+  t.mock.method(performance, "now", () => Date.now());
+  globalThis.screen = {};
+  globalThis.DeviceOrientationEvent = {};
+  t.after(() => {
+    delete globalThis.screen;
+    delete globalThis.DeviceOrientationEvent;
+  });
+  const listeners = {};
+  const { $, pointer, calls } = setup(t, {
+    DeviceOrientationEvent, isSecureContext: true,
+    addEventListener(name, fn) { listeners[name] = fn; },
+    removeEventListener(name) { delete listeners[name]; },
+  });
+  $("tiltBtn").pointerdown(pointer);
+  listeners.deviceorientation({ beta: 0, gamma: 0 });
+  t.mock.timers.tick(2000);
+  listeners.deviceorientation({ beta: -30, gamma: 0 });
+  for (let i = 0; i < 5; i++) {
+    listeners.devicemotion({ accelerationIncludingGravity: { x: 0, y: -5, z: 8.5 } });
+    t.mock.timers.tick(400);
+  }
+  assert.deepEqual(calls, ["tilt", "tilt"]);
+  t.mock.timers.tick(600);
+  assert.equal(calls.at(-1), "release");
+  assert.deepEqual(listeners, {});
+});

@@ -55,7 +55,7 @@ export function createController(factory, log = () => {}, clock = systemClock) {
   function lost(current) {
     if (current !== robot) return;
     log(
-      "Bluetooth link lost. Robot may keep its last motor command!",
+      "Bluetooth link lost. Check that the robot has stopped.",
       "log-err",
     );
     cleanup(current);
@@ -89,6 +89,18 @@ export function createController(factory, log = () => {}, clock = systemClock) {
     const timer = clock.setInterval(() => {
       if (visible && ready()) battery();
     }, 5000);
+    let misses = 0;
+    const heartbeat = clock.setInterval(async () => {
+      if (!ready()) return;
+      try {
+        await current.heartbeat();
+        misses = 0;
+      } catch (error) {
+        if (current !== robot || !ready()) return;
+        log("Heartbeat failed: " + error.message, "log-err");
+        if (++misses >= 3) await disconnect();
+      }
+    }, 500);
     function pause() {
       drive.release();
       distance.pause();
@@ -101,6 +113,7 @@ export function createController(factory, log = () => {}, clock = systemClock) {
       pause,
       dispose() {
         clock.clearInterval(timer);
+        clock.clearInterval(heartbeat);
         pause();
       },
       drain: () => Promise.all([...writes]),
